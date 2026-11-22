@@ -148,8 +148,9 @@ export default function prepareIosSimulator(server: FastMCP): void {
   server.addTool({
     name: 'prepare_ios_simulator',
     description:
-      'Boot an iOS/tvOS simulator and start bundled WebDriverAgent through Xcode-managed XCTest. ' +
-      'Pass capabilitiesHint to session creation to attach to the ready WDA without starting a second runner. ' +
+      'Prepare an iOS/tvOS simulator. Required: udid (the simulator ID; this field is not deviceUdid). ' +
+      'platform is lowercase ios or tvos and defaults to ios. ' +
+      'Pass the full returned capabilitiesHint object, serialized as JSON, to appium_session_management action=create capabilities to attach to the ready WDA. ' +
       'Busy XCTest owners are preserved and reported as conflicts. skipWda=true only boots. ' +
       'Use retryWda=true only after repairing a known permanent startup failure. ' +
       'APPIUM_MCP_WDA_APP_PATH is preserved; incompatible artifacts receive an actionable error.',

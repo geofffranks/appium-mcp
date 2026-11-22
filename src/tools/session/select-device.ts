@@ -73,10 +73,11 @@ export default function selectDevice(server: any): void {
   server.addTool({
     name: 'select_device',
     description:
-      'Discover/select a LOCAL device. Ask for platform if unknown; one device is auto-selected. ' +
-      'For multiple devices, ask the user to choose, then pass deviceUdid. ' +
-      'Next: prepare_ios_simulator for iOS simulators, then appium_session_management action=create. ' +
-      'Skip for REMOTE servers: pass device capabilities (appium:deviceName/appium:udid) and the user-provided remoteServerUrl to session creation.',
+      'Discover/select a LOCAL device. platform is lowercase ios or android; one device may be auto-selected. ' +
+      'For iOS, iosDeviceType is required and must be simulator or real; omit it for Android. ' +
+      'Use deviceUdid only to explicitly choose a listed device; omit it to discover and preserve the existing choice flow. ' +
+      'For iOS simulators, pass the chosen ID as udid to prepare_ios_simulator, then pass its full capabilitiesHint as JSON capabilities to appium_session_management action=create. ' +
+      'Selection is optional for local session creation. Skip selection for REMOTE servers: pass appium:deviceName/appium:udid in capabilities and the user-provided remoteServerUrl to session creation.',
     parameters: z
       .object({
         platform: z.enum(['ios', 'android']).describe('Platform chosen by the user.'),

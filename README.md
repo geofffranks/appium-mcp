@@ -246,14 +246,23 @@ Create a `capabilities.json` file to define your device capabilities:
 
 Set the `CAPABILITIES_CONFIG` environment variable to point to your configuration file.
 
-#### Platform names and "general" mode
+#### Platform values and "general" mode
 
-- You can pass any platform name to `appium_session_management` (action=create).
-- If the platform is `ios` or `android`, the server builds capabilities for that platform (including selected device info when local).
-- If the platform is any other value, it is treated internally as `general`:
-  - The session will use the provided `capabilities` exactly as given, or
-  - If `CAPABILITIES_CONFIG` is set, it will merge with the `general` section from your capabilities file.
-- This allows custom setups and non-standard platforms to work without changing server logic.
+`appium_session_management` accepts only the lowercase platform values `ios`, `android`, and `general`. For `action=create`, `platform` is required even if you already selected a device. Local embedded creation supports `ios` and `android`; use `general` explicitly with a user-provided `remoteServerUrl` for other remote drivers (for example Windows, macOS, or custom drivers). Other platform strings and uppercase variants are rejected rather than treated as `general`.
+
+For `ios` and `android`, the server builds platform capabilities (including selected device information when available). For `general`, capabilities pass through as provided, or merge with the `general` section of `CAPABILITIES_CONFIG` when configured.
+
+These minimal examples validate argument shapes only; they do not guarantee an available device, installed toolchain, reachable remote server, or successful session:
+
+```json
+{"tool":"select_device","arguments":{"platform":"android"}}
+{"tool":"select_device","arguments":{"platform":"ios","iosDeviceType":"simulator"}}
+{"tool":"select_device","arguments":{"platform":"ios","iosDeviceType":"simulator","deviceUdid":"<chosen-device-id>"}}
+{"tool":"prepare_ios_simulator","arguments":{"udid":"<chosen-device-id>"}}
+{"tool":"appium_session_management","arguments":{"action":"create","platform":"android"}}
+```
+
+For local iOS, discover using `platform="ios"` and `iosDeviceType="simulator"`. Preserve the existing device-choice flow; if a device is explicitly selected, use its ID as `deviceUdid` with `select_device`, then as `udid` with `prepare_ios_simulator`. If preparation returns `capabilitiesHint`, serialize the complete object into the `capabilities` string for `appium_session_management` with `action="create"` and `platform="ios"`. Its `appium:udid` key is inside the capabilities object, not a top-level tool argument. Do not invent a device ID, capabilities hint, or remote URL.
 
 ### Integrator notes (sessions, transport, logging)
 

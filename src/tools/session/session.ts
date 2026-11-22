@@ -12,7 +12,9 @@ import {selectSessionAction} from './select-session.js';
 const SESSION_ACTIONS = ['create', 'attach', 'detach', 'delete', 'list', 'select'] as const;
 
 const CREATE_SESSION_DESCRIPTION = [
-  'Create a new Appium session.',
+  'Create a new Appium session. action=create requires a lowercase platform: ios, android, or general, even after device selection.',
+  'Minimal schema-valid example: {"action":"create","platform":"android"}. This validates arguments only; a working target and environment are still needed for success.',
+  'For local iOS: select_device with {"platform":"ios","iosDeviceType":"simulator"}; keep the existing user device-choice flow, then pass its chosen ID as udid to prepare_ios_simulator. When preparation returns capabilitiesHint, serialize the complete object as capabilities for create. The capability key appium:udid belongs inside capabilities, not as a top-level argument.',
   'DEFAULT MODE (no remoteServerUrl): use unless the user explicitly provides a server URL.',
   '- Drivers run embedded inside this MCP server; no separate Appium process is needed.',
   '- Use select_device tool FIRST to discover devices. Ask for platform/device if unknown; do not assume a platform.',
