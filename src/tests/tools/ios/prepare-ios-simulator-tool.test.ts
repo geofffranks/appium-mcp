@@ -8,8 +8,11 @@ const mockManagedStart = jest.fn(async (options: any) => ({
 }));
 const mockBootDevice = jest.fn(async () => {});
 const mockStartBootMonitor = jest.fn(async () => {});
+const mockPrepareMode = jest.fn(async (_udid: string, _platform: string, requested?: boolean) => requested ?? true);
+const mockCheckMode = jest.fn(async (_udid: string, _platform: string, requested?: boolean) => requested ?? true);
+jest.unstable_mockModule('../../../utils/simulator-session-mode.js', () => ({prepareSimulatorSessionMode: mockPrepareMode, checkSimulatorSessionMode: mockCheckMode}));
 const mockIOSManager = {
-  getInstance: () => ({listSimulators: async () => [{udid: 'test-udid', name: 'iPhone', state: 'Booted', platform: '26.5'}]}),
+  getInstance: () => ({listSimulators: async () => [{udid: 'test-udid', name: 'iPhone', state: 'Booted', platform: '26.5', simulatorPlatform: 'ios'}]}),
 };
 jest.unstable_mockModule('../../../devicemanager/ios-manager.js', () => ({IOSManager: mockIOSManager}));
 jest.unstable_mockModule('node-simctl', () => ({Simctl: class {udid = ''; bootDevice = mockBootDevice; startBootMonitor = mockStartBootMonitor;}}));
@@ -41,15 +44,18 @@ async function withDarwin<T>(action: () => Promise<T>): Promise<T> {
 }
 
 describe('prepare_ios_simulator tool', () => {
-  test('returns managed WDA endpoint and attach capabilities for the selected UDID', async () => {
+  test.each([true, false])('returns managed attach capabilities with isHeadless=%s', async (isHeadless) => {
     mockManagedStart.mockClear();
     const execute = await toolExecute();
-    const result = await withDarwin(() => execute({udid: 'test-udid', platform: 'ios'}));
+    const result = await withDarwin(() => execute({udid: 'test-udid', platform: 'ios', isHeadless}));
     const parsed = JSON.parse(result.content[0].text as string);
     expect(parsed.ready).toBe(true);
     expect(parsed.webDriverAgentUrl).toBe('http://127.0.0.1:8123');
     expect(parsed.capabilitiesHint['appium:webDriverAgentUrl']).toBe('http://127.0.0.1:8123');
     expect(parsed.capabilitiesHint['appium:noReset']).toBe(true);
+    expect(parsed.capabilitiesHint['appium:isHeadless']).toBe(isHeadless);
+    expect(mockPrepareMode).toHaveBeenCalledWith('test-udid', 'ios', isHeadless);
+    expect(mockCheckMode).toHaveBeenCalledWith('test-udid', 'ios', isHeadless);
     expect(mockManagedStart).toHaveBeenCalledWith(expect.objectContaining({udid: 'test-udid', platform: 'ios', runtime: '26.5'}));
   });
 

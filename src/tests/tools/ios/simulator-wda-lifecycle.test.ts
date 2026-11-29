@@ -306,11 +306,31 @@ describe('simulator WDA lifecycle', () => {
     await expect(cleanupOwnedSimulatorWda(udid)).resolves.toBe(false);
     finishReadiness(true);
     await expect(preparing).resolves.toMatchObject({status: 'already-running'});
-    expect(leaseSimulatorWdaEndpoint(raceEndpoint.url, 'after-readiness')).toEqual({udid, platform: 'ios'});
+    expect(leaseSimulatorWdaEndpoint(raceEndpoint.url, 'after-readiness')).toEqual({identity: {...identity, udid}, endpoint: raceEndpoint});
     await expect(cleanupOwnedSimulatorWda(udid)).resolves.toBe(false);
   });
 
-  test('leases only an exact owned ready endpoint and refuses it during cleanup', async () => {
+  test('reprepare preserves ownership when a leased endpoint fails its health probe', async () => {
+    const target = {...identity, udid: 'leased-unhealthy'};
+    const endpoint = {url: 'http://127.0.0.1:19234', port: 19234};
+    const cleanup = jest.fn(async () => {});
+    const deps = {
+      startManaged: jest.fn(async () => ({endpoint, cleanup})),
+      isEndpointReady: jest.fn(async () => true),
+      hasBusyTestOwner: jest.fn(async () => false),
+      stateFile: await stateFile(),
+    };
+    await prepareSimulatorWda(target, deps);
+    expect(leaseSimulatorWdaEndpoint(endpoint.url, 'unhealthy-session')).toBeTruthy();
+    deps.isEndpointReady.mockResolvedValue(false);
+    await expect(prepareSimulatorWda(target, deps)).resolves.toMatchObject({status: 'failed', failure: {permanence: 'transient'}});
+    expect(deps.startManaged).toHaveBeenCalledTimes(1);
+    expect(leaseSimulatorWdaEndpoint(endpoint.url, 'another-session')).toEqual({identity: target, endpoint});
+    await expect(cleanupOwnedSimulatorWda(target.udid)).resolves.toBe(false);
+    expect(cleanup).not.toHaveBeenCalled();
+  });
+
+  test('leases only a matching owned ready endpoint and refuses it during cleanup', async () => {
     const endpoint = {url: 'http://127.0.0.1:18234', port: 18234};
     let finish!: () => void;
     const cleanup = jest.fn(() => new Promise<void>((resolve) => { finish = resolve; }));
@@ -321,7 +341,7 @@ describe('simulator WDA lifecycle', () => {
       stateFile: await stateFile(),
     });
     expect(leaseSimulatorWdaEndpoint('http://localhost:8123', 'external')).toBeUndefined();
-    expect(leaseSimulatorWdaEndpoint(endpoint.url, 'session-lease')).toEqual({udid: 'url-lease-udid', platform: 'ios'});
+    expect(leaseSimulatorWdaEndpoint(`${endpoint.url}/?ignored=1#fragment`, 'session-lease')).toEqual({identity: {...identity, udid: 'url-lease-udid'}, endpoint});
     const {releaseSimulatorWdaSession} = await import('../../../utils/simulator-wda-lifecycle.js');
     releaseSimulatorWdaSession('session-lease');
     const stopping = cleanupOwnedSimulatorWda('url-lease-udid');

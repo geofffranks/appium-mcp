@@ -13,7 +13,7 @@ jest.unstable_mockModule('../../devicemanager/ios-manager.js', () => ({
   IOSManager: {getInstance: () => ({getDevicesByType: mockIOSDevices})},
 }));
 jest.unstable_mockModule('node-simctl', () => ({Simctl: class {}}));
-jest.unstable_mockModule('../../utils/managed-simulator-wda.js', () => ({startManagedSimulatorWda: jest.fn()}));
+jest.unstable_mockModule('../../utils/managed-simulator-wda.js', () => ({startManagedSimulatorWda: jest.fn(), simulatorWdaLifecycleDependencies: {isEndpointReady: jest.fn()}}));
 jest.unstable_mockModule('../../utils/simulator-wda-app.js', () => ({validateSimulatorWdaApp: jest.fn()}));
 jest.unstable_mockModule('../../utils/simulator-wda-identity.js', () => ({createSimulatorWdaArtifactIdentity: jest.fn()}));
 jest.unstable_mockModule('../../utils/wda-readiness.js', () => ({sanitizeDiagnostic: (text: string) => text}));
@@ -120,7 +120,7 @@ describe('registered tool argument contracts', () => {
     expect((await select['~standard'].validate({platform: 'ios'})).issues?.[0].message).toMatch(/iosDeviceType/);
     expect((await select['~standard'].validate({platform: 'IOS', iosDeviceType: 'simulator'})).issues?.[0].message).toMatch(/ios|android/);
 
-    expect(Object.keys(prepare.shape).sort()).toEqual(['forceRefreshWda', 'platform', 'retryWda', 'skipWda', 'udid']);
+    expect(Object.keys(prepare.shape).sort()).toEqual(['forceRefreshWda', 'isHeadless', 'platform', 'retryWda', 'skipWda', 'udid']);
     expect(await prepare['~standard'].validate({udid: 'chosen-device'})).toEqual(expect.objectContaining({value: expect.objectContaining({platform: 'ios', udid: 'chosen-device'})}));
     const wrongPrepareField = await prepare['~standard'].validate({deviceUdid: 'chosen-device'});
     expect(wrongPrepareField.issues?.[0].path).toEqual(['udid']);

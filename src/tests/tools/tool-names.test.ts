@@ -18,10 +18,11 @@ jest.unstable_mockModule('appium-webdriveragent', () => ({
   WDA_BASE_URL: 'http://127.0.0.1',
   WDA_RUNNER_BUNDLE_ID: 'com.facebook.WebDriverAgentRunner',
 }));
+jest.unstable_mockModule('../../utils/simulator-session-mode.js', () => ({prepareSimulatorSessionMode: async () => true, checkSimulatorSessionMode: async () => true}));
 jest.unstable_mockModule('node-simctl', () => ({Simctl: class {async bootDevice() {} async startBootMonitor() {}}}));
 jest.unstable_mockModule('../../devicemanager/adb-manager', () => ({ADBManager: {getInstance: jest.fn()}}));
 jest.unstable_mockModule('../../devicemanager/ios-manager', () => ({
-  IOSManager: {getInstance: () => ({listSimulators: async () => [{udid: 'assigned', name: 'iPhone', state: 'Booted'}], getDevicesByType: async () => [{udid: 'assigned'}]})},
+  IOSManager: {getInstance: () => ({listSimulators: async () => [{udid: 'assigned', name: 'iPhone', state: 'Booted', simulatorPlatform: 'ios'}], getDevicesByType: async () => [{udid: 'assigned'}]})},
 }));
 class MockSubProcess {
   isRunning = false;

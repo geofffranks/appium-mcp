@@ -184,6 +184,17 @@ async function prepareOnce(
   const now = deps.now ?? Date.now;
   const stateFile = deps.stateFile ?? DEFAULT_STATE_FILE;
   const failureKey = simulatorWdaFailureKey(identity);
+  const previous = records.get(key);
+  if (previous && activeSessionLeases.has(key)) {
+    if (previous.endpoint && await deps.isEndpointReady(previous.endpoint, previous.identity)) {
+      return {status: 'already-running', record: previous};
+    }
+    const failure: SimulatorWdaFailure = {
+      kind: 'busy-owner', permanence: 'transient',
+      message: 'Managed WebDriverAgent is unhealthy but still in use. Release the session before preparing again.',
+    };
+    return {status: 'failed', record: previous, failure, suppressed: false};
+  }
   const persisted = await readFailureMap(stateFile);
   const knownFailure = persisted[failureKey];
   if (knownFailure && !options.retryPermanentFailure) {
@@ -203,7 +214,6 @@ async function prepareOnce(
     });
   }
 
-  const previous = records.get(key);
   if (previous?.state === 'ready' && previous.endpoint && (await deps.isEndpointReady(previous.endpoint, identity))) {
     return {status: 'already-running', record: previous};
   }
@@ -276,13 +286,19 @@ export function transferSimulatorWdaSessionLease(from: string, to: string): bool
 }
 
 /** Lease a service-owned ready endpoint before session creation can yield. */
-export function leaseSimulatorWdaEndpoint(url: string, leaseId: string): {udid: string; platform: 'ios' | 'tvos'} | null | undefined {
-  for (const [key, record] of records) {
-    if (record.endpoint?.url !== url || !record.owned || !/^https?:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?(?:\/|$)/i.test(url)) {continue;}
-    if (record.state !== 'ready' || cleanupQueues.has(key)) {return null;}
-    const [platform, udid] = key.split(':', 2) as ['ios' | 'tvos', string];
+export function leaseSimulatorWdaEndpoint(url: string, leaseId: string): {identity: SimulatorWdaIdentity; endpoint: SimulatorWdaEndpoint} | null | undefined {
+  // The driver resolves its WDA routes from this base; a trailing slash or
+  // equivalent URL spelling must not bypass the ownership check.
+  const base = URL.parse(url);
+  if (!base) {return undefined;}
+  // WDA's proxy ignores query, fragment and user info.
+  for (const record of records.values()) {
+    if (!record.endpoint || !record.owned) {continue;}
+    const owned = URL.parse(record.endpoint.url);
+    if (!owned || owned.origin !== base.origin || owned.pathname !== base.pathname) {continue;}
+    const {udid, platform} = record.identity;
     if (!attachSimulatorWdaSession(udid, platform, leaseId)) {return null;}
-    return {udid, platform};
+    return {identity: record.identity, endpoint: record.endpoint};
   }
   return undefined;
 }

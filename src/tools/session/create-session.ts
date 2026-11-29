@@ -12,8 +12,9 @@ import {setSession, listSessions, safeDeleteSession} from '../../session-store.j
 import {createUIResource, createSessionDashboardUI, addUIResourceToResponse} from '../../ui/mcp-ui-utils.js';
 import {readBooleanEnv} from '../../utils/env.js';
 import {findFreePort, releaseReservedPorts} from '../../utils/ports.js';
-import {startManagedSimulatorWda} from '../../utils/managed-simulator-wda.js';
-import {attachSimulatorWdaSession, leaseSimulatorWdaEndpoint, releaseSimulatorWdaSession, transferSimulatorWdaSessionLease} from '../../utils/simulator-wda-lifecycle.js';
+import {simulatorWdaLifecycleDependencies, startManagedSimulatorWda} from '../../utils/managed-simulator-wda.js';
+import {checkSimulatorSessionMode, prepareSimulatorSessionMode} from '../../utils/simulator-session-mode.js';
+import {leaseSimulatorWdaEndpoint, releaseSimulatorWdaSession, transferSimulatorWdaSessionLease} from '../../utils/simulator-wda-lifecycle.js';
 import {createSimulatorWdaArtifactIdentity} from '../../utils/simulator-wda-identity.js';
 import {validateSimulatorWdaApp} from '../../utils/simulator-wda-app.js';
 import {validateEmbeddedAppCapabilities} from '../../utils/remote-app-policy.js';
@@ -273,6 +274,16 @@ export function validateLocalCreatePlatformMatch(
   return undefined;
 }
 
+function isCapabilityBoolean(value: unknown, expected: boolean): boolean {
+  return value === expected || (typeof value === 'string' && value.toLowerCase() === String(expected));
+}
+
+function validateManagedSimulatorReset(caps: Capabilities): void {
+  if (isCapabilityBoolean(caps['appium:noReset'], false) || isCapabilityBoolean(caps['appium:fullReset'], true) || isCapabilityBoolean(caps['appium:useNewWDA'], true)) {
+    throw new Error('Managed simulator WDA requires appium:noReset=true, appium:fullReset=false and appium:useNewWDA=false; remove the incompatible explicit capability.');
+  }
+}
+
 /**
  * Create a new mobile session with Android or iOS device.
  *
@@ -303,7 +314,7 @@ export async function createSessionAction(
   },
 ): Promise<ContentResult> {
   let finalCapabilities: Capabilities | undefined;
-  let managedWdaLease: {udid: string; platform: 'ios' | 'tvos'; leaseId: string} | undefined;
+  let managedWdaLease: {leaseId: string} | undefined;
   let sessionIdForLease: string | undefined;
 
   try {
@@ -366,17 +377,17 @@ export async function createSessionAction(
         return errorResult('platform=general requires remoteServerUrl.');
       }
       validateEmbeddedAppCapabilities(finalCapabilities);
-      const suppliedWdaUrl = finalCapabilities['appium:webDriverAgentUrl'];
-      if (typeof suppliedWdaUrl === 'string') {
-        const leaseId = `creating:${Date.now()}:${Math.random()}`;
-        const ownedEndpoint = leaseSimulatorWdaEndpoint(suppliedWdaUrl, leaseId);
-        if (ownedEndpoint === null) {
-          return errorResult('The managed WebDriverAgent endpoint is stopping; retry session creation after cleanup completes.');
-        }
-        if (ownedEndpoint) {
-          managedWdaLease = {...ownedEndpoint, leaseId};
+      if (platform === 'ios') {
+        // Match Appium's W3C options precedence for routing and hand the driver
+        // the same flat capability set we checked.
+        const {'appium:options': options, ...flat} = finalCapabilities;
+        if (options && typeof options === 'object' && !Array.isArray(options)) {
+          finalCapabilities = {...flat, ...Object.fromEntries(Object.entries(options).map(([key, value]) => [
+            key.startsWith('appium:') ? key : `appium:${key}`, value,
+          ]))};
         }
       }
+      let preparedHeadless: boolean | undefined;
       if (platform === 'ios' && !finalCapabilities['appium:webDriverAgentUrl']) {
         const selected = getSelectedLocalDevice();
         const simulatorUdid = finalCapabilities['appium:udid'] || (selected?.platform === 'ios' && selected.type === 'simulator' ? selected.udid : undefined);
@@ -384,10 +395,15 @@ export async function createSessionAction(
           const manager = IOSManager.getInstance();
           const simulator = (await manager.listSimulators()).find((item) => item.udid === simulatorUdid);
           if (simulator) {
-            if (finalCapabilities['appium:noReset'] === false || finalCapabilities['appium:useNewWDA'] === true) {
-              return errorResult('Managed simulator WDA requires appium:noReset=true and appium:useNewWDA=false; remove the incompatible explicit capability or attach to an existing WDA.');
+            validateManagedSimulatorReset(finalCapabilities);
+            if (['usePreinstalledWDA', 'useXctestrunFile', 'usePrebuiltWDA', 'prebuildWDA'].some((key) => isCapabilityBoolean(finalCapabilities?.[`appium:${key}`], true))) {
+              throw new Error('An explicit WDA launch strategy conflicts with automatic simulator WDA preparation. Remove the strategy or supply an already-running WDA URL.');
             }
-            const wdaPlatform = /^tv/i.test(finalCapabilities.platformName) ? 'tvos' : 'ios';
+            const wdaPlatform = /^tvos$/i.test(finalCapabilities.platformName) ? 'tvos' : 'ios';
+            if (simulator.simulatorPlatform !== wdaPlatform || finalCapabilities['appium:simulatorDevicesSetPath']) {
+              throw new Error(`Managed WDA requires simulator ${simulatorUdid} in the default ${wdaPlatform} device set.`);
+            }
+            preparedHeadless = await prepareSimulatorSessionMode(simulatorUdid, wdaPlatform, finalCapabilities['appium:isHeadless']);
             const runtime = finalCapabilities['appium:platformVersion'] || simulator.platform || 'unknown';
             const override = process.env.APPIUM_MCP_WDA_APP_PATH?.trim();
             const suppliedApp = override ? await validateSimulatorWdaApp(override) : undefined;
@@ -408,18 +424,45 @@ export async function createSessionAction(
             if (!endpoint) {
               throw new Error('Managed WebDriverAgent reported ready without an endpoint.');
             }
-            managedWdaLease = {udid: simulatorUdid, platform: wdaPlatform, leaseId: `creating:${Date.now()}:${Math.random()}`};
-            if (!attachSimulatorWdaSession(simulatorUdid, wdaPlatform, managedWdaLease.leaseId)) {
-              managedWdaLease = undefined;
-              throw new Error('Managed WebDriverAgent stopped before the session creation lease was acquired.');
-            }
             finalCapabilities = {
               ...finalCapabilities,
+              'appium:udid': simulatorUdid,
               'appium:webDriverAgentUrl': endpoint.url,
               'appium:noReset': finalCapabilities['appium:noReset'] ?? true,
               'appium:useNewWDA': finalCapabilities['appium:useNewWDA'] ?? false,
             };
           }
+        }
+      }
+      const wdaUrl = finalCapabilities['appium:webDriverAgentUrl'];
+      if (platform === 'ios' && typeof wdaUrl === 'string') {
+        const leaseId = `creating:${Date.now()}:${Math.random()}`;
+        const owner = leaseSimulatorWdaEndpoint(wdaUrl, leaseId);
+        if (owner === null || (!owner && preparedHeadless !== undefined)) {
+          throw new Error('The managed WebDriverAgent endpoint is no longer available for leasing; prepare the simulator again.');
+        }
+        if (owner) {
+          managedWdaLease = {leaseId};
+          const {identity, endpoint} = owner;
+          const target = finalCapabilities['appium:udid'];
+          if ((target !== undefined && target !== identity.udid) ||
+            finalCapabilities.platformName.toLowerCase() !== identity.platform || finalCapabilities['appium:simulatorDevicesSetPath']) {
+            throw new Error(`Managed WebDriverAgent belongs to ${identity.platform} simulator ${identity.udid} in the default device set. Use its matching platformName and appium:udid.`);
+          }
+          validateManagedSimulatorReset(finalCapabilities);
+          if (isCapabilityBoolean(finalCapabilities['appium:usePreinstalledWDA'], true)) {
+            throw new Error('Remove appium:usePreinstalledWDA when attaching to an owned WebDriverAgent; preinstallation can replace the running agent.');
+          }
+          finalCapabilities['appium:noReset'] ??= true;
+          finalCapabilities['appium:useNewWDA'] ??= false;
+          if (!(await simulatorWdaLifecycleDependencies.isEndpointReady(endpoint, identity))) {
+            throw new Error(`Managed WebDriverAgent endpoint ${endpoint.url} is not healthy for simulator ${identity.udid}; prepare the simulator again.`);
+          }
+          finalCapabilities['appium:udid'] = identity.udid;
+          finalCapabilities['appium:webDriverAgentUrl'] = endpoint.url;
+          finalCapabilities['appium:isHeadless'] = await checkSimulatorSessionMode(
+            identity.udid, identity.platform, preparedHeadless ?? finalCapabilities['appium:isHeadless'],
+          );
         }
       }
       const allocation = await assignEmbeddedDriverPorts(platform, finalCapabilities);

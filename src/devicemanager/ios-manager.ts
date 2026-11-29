@@ -9,6 +9,7 @@ export interface IOSDevice {
   state?: string;
   type: 'simulator' | 'real';
   platform?: string;
+  simulatorPlatform?: string;
 }
 
 /**
@@ -63,6 +64,7 @@ export class IOSManager {
               udid: device.udid,
               state: device.state,
               type: 'simulator',
+              simulatorPlatform: device.platform?.toLowerCase(),
               platform: runtime, // Runtime is already the iOS version (e.g., "18.2")
             });
           }

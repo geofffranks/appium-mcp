@@ -5,6 +5,7 @@ import {z} from 'zod';
 import {IOSManager} from '../../devicemanager/ios-manager.js';
 import log from '../../logger.js';
 import {startManagedSimulatorWda} from '../../utils/managed-simulator-wda.js';
+import {checkSimulatorSessionMode, prepareSimulatorSessionMode} from '../../utils/simulator-session-mode.js';
 import {validateSimulatorWdaApp} from '../../utils/simulator-wda-app.js';
 import {createSimulatorWdaArtifactIdentity} from '../../utils/simulator-wda-identity.js';
 import {sanitizeDiagnostic} from '../../utils/wda-readiness.js';
@@ -33,6 +34,7 @@ async function installWdaStep(
   simulator: {udid: string; platform?: string},
   platform: 'ios' | 'tvos',
   retryWda: boolean,
+  isHeadless: boolean,
 ): Promise<void> {
   const udid = simulator.udid;
   try {
@@ -60,11 +62,14 @@ async function installWdaStep(
       result.wda_install = {status: 'failed', detail: 'Managed WDA reported ready without an endpoint.'};
       return;
     }
+    await checkSimulatorSessionMode(udid, platform, isHeadless);
     result.wdaLocalPort = endpoint.port;
     result.webDriverAgentUrl = endpoint.url;
     result.capabilitiesHint = {
+      platformName: platform === 'tvos' ? 'tvOS' : 'iOS',
       'appium:webDriverAgentUrl': endpoint.url,
       'appium:udid': udid,
+      'appium:isHeadless': isHeadless,
       'appium:useNewWDA': false,
       'appium:noReset': true,
     };
@@ -84,6 +89,7 @@ async function prepareSimulator(
   forceRefreshWda: boolean,
   platform: 'ios' | 'tvos' = 'ios',
   retryWda = false,
+  requestedHeadless?: boolean,
 ): Promise<PrepareResult> {
   const result: PrepareResult = {
     boot: {status: 'skipped', detail: ''},
@@ -94,6 +100,7 @@ async function prepareSimulator(
   };
 
   let simulator: Awaited<ReturnType<ReturnType<typeof IOSManager.getInstance>['listSimulators']>>[number] | undefined;
+  let isHeadless: boolean | undefined;
   try {
     simulator = (await IOSManager.getInstance().listSimulators()).find((item) => item.udid === udid);
     if (!simulator) {
@@ -103,7 +110,13 @@ async function prepareSimulator(
       };
       return result;
     }
-    if (simulator.state === 'Booted') {
+    if (!skipWda) {
+      if (simulator.simulatorPlatform !== platform) {
+        throw new Error(`Simulator ${udid} does not belong to platform=${platform}.`);
+      }
+      isHeadless = await prepareSimulatorSessionMode(udid, platform, requestedHeadless);
+      result.boot = {status: 'completed', detail: `${simulator.name} is ready (${isHeadless ? 'headless' : 'windowed'}).`};
+    } else if (simulator.state === 'Booted') {
       result.boot = {status: 'skipped', detail: `${simulator.name} is already booted`};
     } else {
       log.info(`Booting simulator ${simulator.name} (${udid})...`);
@@ -118,7 +131,7 @@ async function prepareSimulator(
     return result;
   }
 
-  if (skipWda) {
+  if (isHeadless === undefined) {
     result.wda_download = {status: 'skipped', detail: 'skipWda=true'};
     result.wda_install = {status: 'skipped', detail: 'skipWda=true'};
     result.ready = true;
@@ -132,13 +145,14 @@ async function prepareSimulator(
       ? 'forceRefreshWda does not bypass a known permanent WDA startup failure.'
       : 'Using bundled Xcode-managed WebDriverAgent.',
   };
-  await installWdaStep(result, simulator, platform, retryWda);
+  await installWdaStep(result, simulator, platform, retryWda, isHeadless);
   return result;
 }
 
 const prepareIosSimulatorSchema = z.object({
   udid: z.string().describe('The UDID of the iOS simulator to prepare. Use select_device to get this.'),
   platform: z.enum(['ios', 'tvos']).optional().default('ios'),
+  isHeadless: z.boolean().optional().describe('Require matching host UI state for managed WDA. Defaults to true without the UI client, false with it.'),
   skipWda: z.boolean().optional().describe('If true, only boot the simulator without starting WDA.'),
   forceRefreshWda: z.boolean().optional().describe('Legacy refresh flag; does not clear permanent startup failures.'),
   retryWda: z.boolean().optional().describe('Deliberately retry a known permanent WDA failure after repairing inputs.'),
@@ -162,7 +176,7 @@ export default function prepareIosSimulator(server: FastMCP): void {
       }
       const {udid, platform = 'ios', skipWda = false, forceRefreshWda = false, retryWda = false} = args;
       log.info(`Preparing ${platform} simulator ${udid} (skipWda=${skipWda}, forceRefreshWda=${forceRefreshWda}, retryWda=${retryWda})`);
-      const result = await prepareSimulator(udid, skipWda, forceRefreshWda, platform, retryWda);
+      const result = await prepareSimulator(udid, skipWda, forceRefreshWda, platform, retryWda, args.isHeadless);
       return textResult(JSON.stringify(result));
     },
   });
