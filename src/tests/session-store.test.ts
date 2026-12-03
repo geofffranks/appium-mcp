@@ -46,6 +46,52 @@ const {
 
 const {AndroidUiautomator2Driver} = await import('appium-uiautomator2-driver');
 const {XCUITestDriver} = await import('appium-xcuitest-driver');
+const {listSessionsAction} = await import('../tools/session/list-sessions.js');
+
+test('list returns exact driver-confirmed simulator identity without exposing capabilities', async () => {
+  const simulator = Object.assign(new (XCUITestDriver as any)(), {sessionId: 'sim', isSimulator: () => true, device: {udid: 'confirmed'}});
+  const physical = Object.assign(new (XCUITestDriver as any)(), {sessionId: 'physical', isRealDevice: () => true, device: {udid: 'private'}});
+  const caps = {platformName: 'iOS', 'appium:udid': 'untrusted', password: 'secret'};
+  await setSession(simulator, 'sim', caps);
+  await setSession(physical, 'physical', caps);
+  await setSession(makeMockDriver(), 'remote', caps, 'attached', 'http://user:secret@localhost:4723');
+  await setSession(new (XCUITestDriver as any)(), 'unknown', caps);
+  const result = await listSessionsAction();
+  expect(result.structuredContent).toEqual({sessions: [
+    {sessionId: 'sim', driver: 'XCUITestDriver', platform: 'iOS', ownership: 'owned', remote: false, deviceType: 'simulator', udid: 'confirmed'},
+    {sessionId: 'physical', driver: 'XCUITestDriver', platform: 'iOS', ownership: 'owned', remote: false, deviceType: 'physical', udid: null},
+    {sessionId: 'remote', driver: 'Object', platform: 'iOS', ownership: 'attached', remote: true, deviceType: null, udid: null},
+    {sessionId: 'unknown', driver: 'XCUITestDriver', platform: 'iOS', ownership: 'owned', remote: false, deviceType: null, udid: null},
+  ]});
+  expect(result.content).toEqual([{type: 'text', text: expect.stringContaining('Sessions:')}]);
+  expect(JSON.stringify(result)).not.toMatch(/secret|untrusted|capabilities|localhost/);
+});
+
+test('reconciles expired embedded and remote sessions without changing unrelated active selection', async () => {
+  const embeddedDelete = jest.fn(async () => {});
+  const embedded = Object.assign(new (XCUITestDriver as any)(), {sessionId: null, deleteSession: embeddedDelete});
+  const remote = Object.assign(makeMockDriver(async () => {
+    throw Object.assign(new Error('driver says this session is gone'), {name: 'invalid session id'});
+  }), {sessionId: 'remote-expired'});
+  await setSession(embedded, 'embedded-expired');
+  await setSession(remote, 'remote-expired');
+  await setSession(makeMockDriver(), 'keep');
+  expect(await safeDeleteSession('embedded-expired')).toBe(true);
+  expect(embeddedDelete).not.toHaveBeenCalled();
+  expect(await safeDeleteSession('remote-expired')).toBe(true);
+  expect(await safeDeleteSession('remote-expired')).toBe(false);
+  expect(listSessions().map(({sessionId}) => sessionId)).toEqual(['keep']);
+  expect(getSessionId()).toBe('keep');
+});
+
+test.each(['timeout', 'disconnect', 'invalid session id'])('leaves session intact after ambiguous DELETE: %s', async (message) => {
+  const remoteDelete = jest.fn<() => Promise<void>>().mockRejectedValueOnce(new Error(message)).mockResolvedValue(undefined);
+  await setSession(Object.assign(makeMockDriver(remoteDelete), {sessionId: 'uncertain'}), 'uncertain');
+  await expect(safeDeleteSession('uncertain')).rejects.toThrow(message);
+  expect(getSessionId()).toBe('uncertain');
+  expect(listSessions()).toHaveLength(1);
+  expect(isDeletingSessionInProgress('uncertain')).toBe(false);
+});
 
 // Shared mock driver factory with a controllable deleteSession.
 function makeMockDriver(deleteSessionImpl?: () => Promise<void>) {

@@ -1,3 +1,149 @@
+## [2.1.4](https://github.com/appium/appium-mcp/compare/v2.1.3...v2.1.4) (2026-12-02)
+
+### Miscellaneous Chores
+
+* Add 'customActions' to pageSourceExcludedAttributes ([1870f8b](https://github.com/appium/appium-mcp/commit/1870f8bc93fe400e829c27542b265be075c34422))
+
+## [2.1.3](https://github.com/appium/appium-mcp/compare/v2.1.2...v2.1.3) (2026-12-01)
+
+### Bug Fixes
+
+* **gestures:** flip iOS element scroll direction like Android ([#632](https://github.com/appium/appium-mcp/issues/632)) ([970f40c](https://github.com/appium/appium-mcp/commit/970f40c6e24a02e7bd8d18003ab1339e032f66f7))
+
+## [2.1.2](https://github.com/appium/appium-mcp/compare/v2.1.1...v2.1.2) (2026-11-30)
+
+### Bug Fixes
+
+* **resources:** list accessibility id before id in the Java template ([#631](https://github.com/appium/appium-mcp/issues/631)) ([79a5809](https://github.com/appium/appium-mcp/commit/79a5809cb9603ae7607dd717b224d03bbdef64cd))
+
+## [2.1.1](https://github.com/appium/appium-mcp/compare/v2.1.0...v2.1.1) (2026-11-26)
+
+### Bug Fixes
+
+* **deps:** update optional applesign dependency to ^7.1.0 ([#629](https://github.com/appium/appium-mcp/issues/629)) ([e0cee80](https://github.com/appium/appium-mcp/commit/e0cee8065cdda4e45c0fc099c2e7698f9f7ec132)), closes [#627](https://github.com/appium/appium-mcp/issues/627)
+
+## [2.1.0](https://github.com/appium/appium-mcp/compare/v2.0.1...v2.1.0) (2026-11-26)
+
+### Features
+
+* **resources:** replace PageFactory with By locators pattern in Java template ([#628](https://github.com/appium/appium-mcp/issues/628)) ([7d95e36](https://github.com/appium/appium-mcp/commit/7d95e3699be739869e6532469e065e96b979b564))
+
+## [2.0.1](https://github.com/appium/appium-mcp/compare/v2.0.0...v2.0.1) (2026-11-25)
+
+### Bug Fixes
+
+* **gestures:** pass distance on iOS screen scroll ([#607](https://github.com/appium/appium-mcp/issues/607)) ([0d0ef5d](https://github.com/appium/appium-mcp/commit/0d0ef5dc2875da25767fbc208d450c2c05952991))
+
+## [2.0.0](https://github.com/appium/appium-mcp/compare/v1.99.5...v2.0.0) (2026-11-22)
+
+### ⚠ BREAKING CHANGES
+
+* Node.js must satisfy >=22.23.4 <23 || >=24.22.1 <25 || >=26.12.1 to match WebDriver 10.
+
+### Features
+
+* upgrade WebDriver to v10 and raise Node.js requirements ([#621](https://github.com/appium/appium-mcp/issues/621)) ([379c9eb](https://github.com/appium/appium-mcp/commit/379c9eb63107e438e899fdd31d4b7608d3016291))
+
+## [1.99.5](https://github.com/appium/appium-mcp/compare/v1.99.4...v1.99.5) (2026-11-21)
+
+### Bug Fixes
+
+* **ios:** delegate WDA downloads to the embedded XCUITest driver ([#620](https://github.com/appium/appium-mcp/issues/620)) ([90e6fa4](https://github.com/appium/appium-mcp/commit/90e6fa4bb9553c5fdc6a80cfb96065887708c5e7))
+
+## [1.99.4](https://github.com/appium/appium-mcp/compare/v1.99.3...v1.99.4) (2026-11-21)
+
+### Bug Fixes
+
+* escape quotes and backslashes in generated native locators ([#615](https://github.com/appium/appium-mcp/issues/615)) ([e64854e](https://github.com/appium/appium-mcp/commit/e64854e5b2d4ce0d888656ca1e4c9f48fcf2f642))
+
+## [1.99.3](https://github.com/appium/appium-mcp/compare/v1.99.2...v1.99.3) (2026-11-04)
+
+### Bug Fixes
+
+* escape quoted values when checking simple locator uniqueness ([#606](https://github.com/appium/appium-mcp/issues/606)) ([19eb145](https://github.com/appium/appium-mcp/commit/19eb1455ba44f4e8db7f9daef63635734f844978))
+
+## [1.99.2](https://github.com/appium/appium-mcp/compare/v1.99.1...v1.99.2) (2026-11-01)
+
+### Bug Fixes
+
+* format for node 22 ([b995075](https://github.com/appium/appium-mcp/commit/b9950757b95f931f8310d6b9696c33f1cf43d4c4))
+
+## [1.99.1](https://github.com/appium/appium-mcp/compare/v1.99.0...v1.99.1) (2026-10-27)
+
+### Bug Fixes
+
+* the videoScale ([#598](https://github.com/appium/appium-mcp/issues/598)) ([eed6182](https://github.com/appium/appium-mcp/commit/eed61826e79a6e43d2069ac1baee84183c20dcaa))
+
+## [1.99.0](https://github.com/appium/appium-mcp/compare/v1.98.0...v1.99.0) (2026-10-26)
+
+### Features
+
+* add find locators via embedded ui ([#590](https://github.com/appium/appium-mcp/issues/590)) ([83962f7](https://github.com/appium/appium-mcp/commit/83962f709a2b7891557119fe4bfedfecefce296b))
+
+## [1.98.0](https://github.com/appium/appium-mcp/compare/v1.97.2...v1.98.0) (2026-10-25)
+
+### Features
+
+* Fix some UI behavior for the page source, adds format ([#589](https://github.com/appium/appium-mcp/issues/589)) ([0ff11a1](https://github.com/appium/appium-mcp/commit/0ff11a1343880e3af9985a3c39e8396814dc34e5))
+
+## [1.97.2](https://github.com/appium/appium-mcp/compare/v1.97.1...v1.97.2) (2026-10-25)
+
+### Miscellaneous Chores
+
+* lock the ios-device ([3ec9fc2](https://github.com/appium/appium-mcp/commit/3ec9fc200e23bc76caeba3f3cc76f12eb2a016ba))
+
+### Code Refactoring
+
+* use only coresim ([#586](https://github.com/appium/appium-mcp/issues/586)) ([86e62ec](https://github.com/appium/appium-mcp/commit/86e62ec97ccbe2e6cc549099774a434ed7f8d015))
+
+## [1.97.1](https://github.com/appium/appium-mcp/compare/v1.97.0...v1.97.1) (2026-10-12)
+
+### Bug Fixes
+
+* generate locators for active WebView contexts ([#567](https://github.com/appium/appium-mcp/issues/567)) ([c2f31fc](https://github.com/appium/appium-mcp/commit/c2f31fc7dd22bafc24f8e5c14118bc0deb5151d7))
+
+## [1.97.0](https://github.com/appium/appium-mcp/compare/v1.96.0...v1.97.0) (2026-10-12)
+
+### Features
+
+* add opt-in page source file output and summaries ([#573](https://github.com/appium/appium-mcp/issues/573)) ([07e7408](https://github.com/appium/appium-mcp/commit/07e74086e9afac5f01abf64d7dd61545b7ca9386))
+
+## [1.96.0](https://github.com/appium/appium-mcp/compare/v1.95.8...v1.96.0) (2026-10-12)
+
+### Features
+
+* expose driver attributes and add find elements ([#572](https://github.com/appium/appium-mcp/issues/572)) ([74d72dc](https://github.com/appium/appium-mcp/commit/74d72dcbcc8ca885ee35ac3b4e35d9518ef62c34))
+
+## [1.95.8](https://github.com/appium/appium-mcp/compare/v1.95.7...v1.95.8) (2026-10-10)
+
+### Bug Fixes
+
+* map AI vision coordinates to iOS touch space ([#564](https://github.com/appium/appium-mcp/issues/564)) ([2ed139e](https://github.com/appium/appium-mcp/commit/2ed139ee6c11a74f2a67fcdb03ec9951752fa92f))
+
+## [1.95.7](https://github.com/appium/appium-mcp/compare/v1.95.6...v1.95.7) (2026-10-10)
+
+### Bug Fixes
+
+* normalize plugin tool responses before call hooks ([#565](https://github.com/appium/appium-mcp/issues/565)) ([02de89f](https://github.com/appium/appium-mcp/commit/02de89f443a448ab8559f51a65f749fe793a709e))
+
+## [1.95.6](https://github.com/appium/appium-mcp/compare/v1.95.5...v1.95.6) (2026-10-10)
+
+### Bug Fixes
+
+* preserve Unicode code points in W3C key actions ([#569](https://github.com/appium/appium-mcp/issues/569)) ([2d57676](https://github.com/appium/appium-mcp/commit/2d57676808011f7697743ce502d399e4eeb091e1))
+
+## [1.95.5](https://github.com/appium/appium-mcp/compare/v1.95.4...v1.95.5) (2026-10-10)
+
+### Bug Fixes
+
+* preserve existing sessions when reattachment fails ([#566](https://github.com/appium/appium-mcp/issues/566)) ([f979f15](https://github.com/appium/appium-mcp/commit/f979f15eb2c98aca387842098eb944fc02b969b2))
+
+## [1.95.4](https://github.com/appium/appium-mcp/compare/v1.95.3...v1.95.4) (2026-10-10)
+
+### Bug Fixes
+
+* adjust the size of view ([#563](https://github.com/appium/appium-mcp/issues/563)) ([6cd49ed](https://github.com/appium/appium-mcp/commit/6cd49edcedcbb7ce2e3be0157b6b9f6503f987b0))
+
 ## [1.95.3](https://github.com/appium/appium-mcp/compare/v1.95.2...v1.95.3) (2026-10-04)
 
 ### Bug Fixes

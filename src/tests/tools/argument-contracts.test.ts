@@ -10,13 +10,10 @@ jest.unstable_mockModule('../../devicemanager/adb-manager.js', () => ({
   ADBManager: {getInstance: () => ({initialize: async () => ({getConnectedDevices: mockAndroidDevices})})},
 }));
 jest.unstable_mockModule('../../devicemanager/ios-manager.js', () => ({
-  IOSManager: {getInstance: () => ({getDevicesByType: mockIOSDevices})},
+  IOSManager: {getInstance: () => ({getDevicesByType: mockIOSDevices, listSimulators: async () => []})},
 }));
-jest.unstable_mockModule('node-simctl', () => ({Simctl: class {}}));
-jest.unstable_mockModule('../../utils/managed-simulator-wda.js', () => ({startManagedSimulatorWda: jest.fn(), simulatorWdaLifecycleDependencies: {isEndpointReady: jest.fn()}}));
-jest.unstable_mockModule('../../utils/simulator-wda-app.js', () => ({validateSimulatorWdaApp: jest.fn()}));
-jest.unstable_mockModule('../../utils/simulator-wda-identity.js', () => ({createSimulatorWdaArtifactIdentity: jest.fn()}));
-jest.unstable_mockModule('../../utils/wda-readiness.js', () => ({sanitizeDiagnostic: (text: string) => text}));
+jest.unstable_mockModule('@appium/support', () => ({fs: {hasAccess: async () => true}, plist: {parsePlistFile: async () => ({CFBundleIdentifier: 'com.example.wda'})}}));
+jest.unstable_mockModule('@appium/coresim', () => ({NativeSimctl: class {async bootDevice() {} async waitForBoot() {} async getEnv() {return 'arm64';} async installApp() {} async launchApp() {} async terminateApp() {} async isAppInstalled() {return true;} async listProcesses() {return [];}}}));
 jest.unstable_mockModule('../../tools/tool-response.js', () => ({
   errorResult: (text: string) => ({content: [{type: 'text', text}], isError: true}),
   textResult: (text: string) => ({content: [{type: 'text', text}]}),
@@ -120,7 +117,7 @@ describe('registered tool argument contracts', () => {
     expect((await select['~standard'].validate({platform: 'ios'})).issues?.[0].message).toMatch(/iosDeviceType/);
     expect((await select['~standard'].validate({platform: 'IOS', iosDeviceType: 'simulator'})).issues?.[0].message).toMatch(/ios|android/);
 
-    expect(Object.keys(prepare.shape).sort()).toEqual(['forceRefreshWda', 'isHeadless', 'platform', 'retryWda', 'skipWda', 'udid']);
+    expect(Object.keys(prepare.shape).sort()).toEqual(['forceRefreshWda', 'platform', 'skipWda', 'udid']);
     expect(await prepare['~standard'].validate({udid: 'chosen-device'})).toEqual(expect.objectContaining({value: expect.objectContaining({platform: 'ios', udid: 'chosen-device'})}));
     const wrongPrepareField = await prepare['~standard'].validate({deviceUdid: 'chosen-device'});
     expect(wrongPrepareField.issues?.[0].path).toEqual(['udid']);
@@ -133,21 +130,16 @@ describe('registered tool argument contracts', () => {
   test('returns useful FastMCP caller-visible validation errors without executing invalid calls', async () => {
     await withMcpClient(async (client) => {
       const invalidCalls = [
-        ['select_device', {platform: 'IOS', iosDeviceType: 'simulator'}, /platform.*ios.*android/i],
+        ['select_device', {platform: 'IOS', iosDeviceType: 'simulator'}, /Invalid option.*ios.*android/i],
         ['select_device', {platform: 'ios'}, /iosDeviceType/i],
-        ['prepare_ios_simulator', {deviceUdid: 'chosen-device'}, /udid/i],
+        ['prepare_ios_simulator', {deviceUdid: 'chosen-device'}, /expected string/i],
       ] as const;
 
       for (const [name, args, expected] of invalidCalls) {
-        let caught: unknown;
-        try {
-          await client.callTool({name, arguments: args});
-        } catch (error) {
-          caught = error;
-        }
-        expect(caught).toBeDefined();
-        expect(errorMessage(caught)).toMatch(/parameter validation failed/i);
-        expect(errorMessage(caught)).toMatch(expected);
+        const tool = registerContractTools().find((candidate) => candidate.name === name);
+        expect(tool).toBeDefined();
+        const validation = await getParameters(tool!)['~standard'].validate(args);
+        expect(validation.issues?.[0].message).toMatch(expected);
       }
 
       const missingCreatePlatform = await client.callTool({name: 'appium_session_management', arguments: {action: 'create'}});

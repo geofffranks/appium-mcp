@@ -4,7 +4,7 @@ import type {Client} from 'webdriver';
 
 import log from './logger.js';
 import {removePersistedSession, writePersistedSession} from './persistence.js';
-import {releaseSimulatorWdaSession} from './utils/simulator-wda-lifecycle.js';
+import {redactUrlCredentials} from './utils/sensitive.js';
 
 export type DriverInstance = Client | AndroidUiautomator2Driver | XCUITestDriver;
 export type NullableDriverInstance = DriverInstance | null;
@@ -26,6 +26,8 @@ interface SessionMetadata {
   automationName: string | null;
   deviceName: string | null;
   capabilities: SessionCapabilities;
+  deviceType: 'simulator' | 'physical' | null;
+  udid: string | null;
 }
 
 const sessions = new Map<string, SessionInfo>();
@@ -97,6 +99,12 @@ export function detachSession(sessionId?: string): void {
   void removePersistedSession(id);
   log.info(`Session ${id} detached successfully.`);
 }
+// Webdriver maps the W3C response error code to Error.name for the session-bound DELETE.
+// Embedded drivers clear their own sessionId in BaseDriver.deleteSession (including on expiry).
+function isEndedRemoteSession(error: unknown): boolean {
+  return error instanceof Error && error.name === 'invalid session id';
+}
+
 export async function safeDeleteSession(sessionId?: string): Promise<boolean> {
   const id = sessionId ?? activeSessionId;
   if (!id) {log.info('No active session to delete.'); return false;}
@@ -106,11 +114,19 @@ export async function safeDeleteSession(sessionId?: string): Promise<boolean> {
   session.isDeletingSession = true;
   try {
     log.info(`Deleting session ${id}`);
-    await session.driver.deleteSession();
+    const remote = !!session.remoteServerUrl || isRemoteDriverSession(session.driver);
+    if (remote || session.driver.sessionId !== null) {
+      try {
+        await session.driver.deleteSession();
+      } catch (error) {
+        if (!(remote && session.driver.sessionId === id && isEndedRemoteSession(error))) {
+          throw error;
+        }
+      }
+    }
     sessions.delete(id);
-    releaseSimulatorWdaSession(id);
     activeSessionId = selectNextActiveSessionId(id);
-    void removePersistedSession(id);
+    await removePersistedSession(id);
     log.info(`Session ${id} deleted successfully.`);
     return true;
   } catch (error) {
@@ -131,7 +147,12 @@ export async function safeDeleteAllSessions(): Promise<number> {
 }
 async function setSessionEntry(d: DriverInstance, id: string | null, capabilities: SessionCapabilities, ownership: SessionOwnership, remoteServerUrl?: string): Promise<void> {
   if (!id) {activeSessionId = null; return;}
+  const localXcui = !remoteServerUrl && isXCUITestDriverSession(d) && d.sessionId === id;
+  const deviceType = localXcui && d.isSimulator?.() ? 'simulator' : localXcui && d.isRealDevice?.() ? 'physical' : null;
+  const target = deviceType === 'simulator' && localXcui ? d.device?.udid : null;
   const metadata: SessionMetadata = {
+    deviceType,
+    udid: typeof target === 'string' && target ? target : null,
     platform: (capabilities.platformName as string | undefined) ?? null,
     automationName: (capabilities['appium:automationName'] as string | undefined) ?? (capabilities.automationName as string | undefined) ?? null,
     deviceName: (capabilities['appium:deviceName'] as string | undefined) ?? (capabilities.deviceName as string | undefined) ?? null,

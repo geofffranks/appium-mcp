@@ -1,117 +1,176 @@
-import {describe, expect, jest, test} from '@jest/globals';
+import {afterEach, beforeEach, expect, jest, test} from '@jest/globals';
 
-import {getWdaLogTail, sanitizeDiagnostic, waitForWdaReady} from '../../../utils/wda-readiness.js';
+const getEnv = jest.fn<(udid: string, name: string) => Promise<string>>();
+const simulatorIsHeadless = jest.fn<() => Promise<boolean>>().mockResolvedValue(true);
+jest.unstable_mockModule('../../../utils/simulator-session-mode.js', () => ({simulatorIsHeadless}));
 
-describe('waitForWdaReady', () => {
-  test('reports ready when status succeeds', async () => {
-    const result = await waitForWdaReady(8100, {
-      fetch: jest.fn(async () => ({ok: true, status: 200}) as Response),
-      now: () => 0,
-      sleep: jest.fn(async () => {}),
-    });
+const downloadWda = jest.fn<(...args: any[]) => Promise<string>>();
+jest.unstable_mockModule('../../../tools/ios/download-wda.js', () => ({downloadWda, wdaVersion: '16.17.7'}));
 
-    expect(result).toEqual({ready: true, elapsedMs: 0, lastProbe: 'HTTP 200 OK'});
-  });
+const boot = jest.fn<(udid: string) => Promise<void>>();
+const waitForBoot = jest.fn<(udid: string, options: {timeoutMs: number}) => Promise<void>>();
+const installApp = jest.fn<(...args: any[]) => Promise<void>>();
+const launchApp = jest.fn<(...args: any[]) => Promise<void>>();
+const terminateApp = jest.fn<(...args: any[]) => Promise<void>>();
+const isAppInstalled = jest.fn<(...args: any[]) => Promise<boolean>>();
+const listProcesses = jest.fn<(udid: string) => Promise<{name: string}[]>>();
+jest.unstable_mockModule('@appium/coresim', () => ({
+  NativeSimctl: class {
+    getEnv = getEnv;
+    bootDevice = boot;
+    waitForBoot = waitForBoot;
+    installApp = installApp;
+    launchApp = launchApp;
+    terminateApp = terminateApp;
+    isAppInstalled = isAppInstalled;
+    listProcesses = listProcesses;
+  },
+}));
+const listSimulators = jest.fn<() => Promise<any[]>>();
+const releaseReservedPort = jest.fn();
 
-  test('returns false at the deadline with the last HTTP probe', async () => {
-    let now = 0;
-    const fetch = jest.fn(async () => ({ok: false, status: 503}) as Response);
-    const result = await waitForWdaReady(8100, {
-      fetch,
-      now: () => now,
-      sleep: async (ms) => {
-        now += ms;
-      },
-    });
+jest.unstable_mockModule('../../../logger.js', () => ({
+  default: {info: jest.fn(), warn: jest.fn(), error: jest.fn()},
+}));
 
-    expect(result).toEqual({ready: false, elapsedMs: 30_000, lastProbe: 'HTTP 503 not ready'});
-    expect(fetch).toHaveBeenCalledTimes(30);
-  });
+jest.unstable_mockModule('../../../devicemanager/ios-manager.js', () => ({
+  IOSManager: {getInstance: () => ({listSimulators})},
+}));
+jest.unstable_mockModule('../../../utils/ports.js', () => ({
+  findFreePort: jest.fn(async () => 8201),
+  releaseReservedPort,
+}));
+jest.unstable_mockModule('@appium/support', () => ({
+  fs: {
+    hasAccess: jest.fn(async () => true),
+    readdir: jest.fn(async () => ['1.0.0']),
+    stat: jest.fn(async () => ({isDirectory: () => true})),
+  },
+  net: {},
+  zip: {},
+  plist: {parsePlistFile: jest.fn(async () => ({CFBundleIdentifier: 'custom.WebDriverAgentRunner'}))},
+}));
+const {default: register} = await import('../../../tools/ios/prepare-ios-simulator.js');
+let execute: (args: any) => Promise<any>;
+register({
+  addTool: (tool: any) => {
+    execute = tool.execute;
+  },
+} as any);
+const originalPlatform = Object.getOwnPropertyDescriptor(process, 'platform') as PropertyDescriptor;
+const originalWdaPath = process.env.APPIUM_MCP_WDA_APP_PATH;
 
-  test('records request errors as the last probe', async () => {
-    let now = 0;
-    const result = await waitForWdaReady(8100, {
-      fetch: jest.fn(async () => {
-        throw new Error('socket crashed');
-      }),
-      now: () => now,
-      sleep: async (ms) => {
-        now += ms;
-      },
-    });
+beforeEach(() => {
+  jest.clearAllMocks();
+  getEnv.mockResolvedValue('arm64');
+  Object.defineProperty(process, 'platform', {value: 'darwin'});
+  process.env.APPIUM_MCP_WDA_APP_PATH = '/mock/WDA.app';
+  listSimulators.mockResolvedValue([{name: 'iPhone', udid: 'sim', state: 'Shutdown'}]);
+  boot.mockResolvedValue();
+  waitForBoot.mockResolvedValue();
+  isAppInstalled.mockResolvedValue(false);
+  listProcesses.mockResolvedValue([]);
+  jest.spyOn(globalThis, 'fetch').mockResolvedValue({ok: true} as Response);
+});
+afterEach(() => {
+  jest.restoreAllMocks();
+  Object.defineProperty(process, 'platform', originalPlatform);
+  if (originalWdaPath === undefined) {
+    delete process.env.APPIUM_MCP_WDA_APP_PATH;
+  } else {
+    process.env.APPIUM_MCP_WDA_APP_PATH = originalWdaPath;
+  }
+});
+async function prepare(args: any = {}) {
+  const response = await execute({udid: 'sim', ...args});
+  return JSON.parse(response.content[0].text);
+}
 
-    expect(result.ready).toBe(false);
-    expect(result.lastProbe).toContain('Request error: Error: socket crashed');
-  });
-
-  test('redacts nested JSON secrets and credentialed URLs, including objects inside arrays', () => {
-    const diagnostic = sanitizeDiagnostic(
-      'response={"message":"password=ordinary-text","items":[{"api_key":"nested-value"},"safe"],"url":"https://user:pass@example.test"}',
-    );
-
-    expect(diagnostic).toContain('"api_key":"[REDACTED]"');
-    expect(diagnostic).not.toContain('nested-value');
-    expect(diagnostic).not.toContain('user:pass');
-    expect(diagnostic).toContain('"message":"password=ordinary-text"');
-  });
-
-  test('redacts secrets in escaped JSON fragments without changing surrounding text', () => {
-    const diagnostic = sanitizeDiagnostic(
-      'before {\\"apiKey\\":\\"escaped-secret\\"} between {"api_key":"plain-json-secret"} after',
-    );
-
-    expect(diagnostic).toBe('before {\\"apiKey\\":\\"[REDACTED]\\"} between {"api_key":"[REDACTED]"} after');
-    expect(diagnostic).not.toContain('escaped-secret');
-    expect(diagnostic).not.toContain('plain-json-secret');
-  });
-
-  test('bounds diagnostics after redaction', () => {
-    expect(sanitizeDiagnostic('x'.repeat(5000)).length).toBeLessThanOrEqual(4000);
-  });
+test('waits for boot completion before reporting readiness', async () => {
+  expect((await prepare({skipWda: true})).ready).toBe(true);
+  expect(boot).toHaveBeenCalledWith('sim');
+  expect(boot).toHaveBeenCalledTimes(1);
+  expect(waitForBoot).toHaveBeenCalledWith('sim', {timeoutMs: 120000});
+  expect(boot.mock.invocationCallOrder[0]).toBeLessThan(waitForBoot.mock.invocationCallOrder[0]);
 });
 
-describe('getWdaLogTail', () => {
-  test('reports unavailable when simulator logs cannot be read', async () => {
-    const run = jest.fn(async (..._args: any[]) => {
-      throw new Error('log unavailable');
-    }) as any;
-
-    await expect(getWdaLogTail('sim-udid', run as any)).resolves.toContain('Unavailable: Error: log unavailable');
-    expect(run).toHaveBeenCalledTimes(1);
-  });
-
-  test('scopes simulator log query to attempt start when provided', async () => {
-    const run = jest.fn(async (_command: string, _args: string[]) => ({stdout: 'dyld: Library missing XCTest'}));
-    const startedAt = new Date('2026-10-25T20:15:00.000Z');
-
-    const result = await getWdaLogTail('sim-udid', run as any, startedAt);
-
-    expect(result).toContain('Library missing XCTest');
-    expect(run.mock.calls[0]?.[1]).toEqual(expect.arrayContaining(['--start', '2026-10-25T20:15:00Z']));
-    expect(run.mock.calls[0]?.[1]).toContain('process CONTAINS[c] "WebDriverAgent"');
-    expect(run.mock.calls[0]?.[1]).not.toContain('--last');
-  });
-
-  test('returns only the bounded tail of simulator logs', async () => {
-    const run = jest.fn(async () => ({stdout: Array.from({length: 50}, (_, index) => `line-${index}`).join('\n')}));
-
-    const result = await getWdaLogTail('sim-udid', run as any);
-
-    expect(result).not.toContain('line-0');
-    expect(result).toContain('line-49');
-    expect(result.length).toBeLessThanOrEqual(4000);
-  });
+test('skips booting an already booted simulator', async () => {
+  listSimulators.mockResolvedValue([{name: 'iPhone', udid: 'sim', state: 'Booted'}]);
+  expect((await prepare({skipWda: true})).boot.status).toBe('skipped');
+  expect(boot).not.toHaveBeenCalled();
 });
 
-describe('sanitizeDiagnostic', () => {
-  test('redacts user paths and credential values and truncates output', () => {
-    const sanitized = sanitizeDiagnostic(
-      `failed authorization=Bearer credential ${'x'.repeat(5000)} /Users/alice/private`,
-    );
+test('reports boot monitor failure without proceeding to WDA', async () => {
+  waitForBoot.mockRejectedValue(new Error('boot timed out'));
+  const result = await prepare();
+  expect(result.ready).toBe(false);
+  expect(result.boot).toEqual({status: 'failed', detail: 'boot timed out'});
+  expect(installApp).not.toHaveBeenCalled();
+});
 
-    expect(sanitized).toContain('<user>');
-    expect(sanitized).not.toContain('/Users/alice');
-    expect(sanitized).not.toContain('credential');
-    expect(sanitized.length).toBeLessThanOrEqual(4000);
-  });
+test('installs the selected WDA bundle and passes its reserved port in the native environment', async () => {
+  const result = await prepare();
+  expect(result.ready).toBe(true);
+  expect(isAppInstalled).toHaveBeenCalledWith('sim', 'custom.WebDriverAgentRunner');
+  expect(installApp).toHaveBeenCalledWith('sim', '/mock/WDA.app');
+  expect(launchApp).toHaveBeenCalledWith('sim', 'custom.WebDriverAgentRunner', {environment: {USE_PORT: '8201'}});
+  expect(result.webDriverAgentUrl).toBe('http://127.0.0.1:8201');
+  expect(result.capabilitiesHint).toEqual({'appium:webDriverAgentUrl': result.webDriverAgentUrl, 'appium:udid': 'sim', 'appium:isHeadless': true});
+  expect(releaseReservedPort).toHaveBeenCalledWith(8201);
+});
+
+test('preserves visible simulator mode in the preparation hint', async () => {
+  simulatorIsHeadless.mockResolvedValueOnce(false);
+  expect((await prepare()).capabilitiesHint['appium:isHeadless']).toBe(false);
+});
+
+test('relaunches an installed, running WDA without reinstalling', async () => {
+  isAppInstalled.mockResolvedValue(true);
+  listProcesses.mockResolvedValue([{name: 'custom.WebDriverAgentRunner'}]);
+  expect((await prepare()).ready).toBe(true);
+  expect(installApp).not.toHaveBeenCalled();
+  expect(terminateApp).toHaveBeenCalledWith('sim', 'custom.WebDriverAgentRunner');
+  expect(terminateApp.mock.invocationCallOrder[0]).toBeLessThan(launchApp.mock.invocationCallOrder[0]);
+});
+
+test('reads simulator architectures through coresim when resolving cached WDA', async () => {
+  delete process.env.APPIUM_MCP_WDA_APP_PATH;
+  getEnv.mockResolvedValue('  arm64   x86_64\n');
+  const result = await prepare();
+  expect(result.ready).toBe(true);
+  expect(getEnv).toHaveBeenCalledWith('sim', 'SIMULATOR_ARCHS');
+  const arch = process.arch === 'x64' ? 'x86_64' : 'arm64';
+  expect(result.wdaAppPath).toContain(`/16.17.7/extracted-ios-${arch}/`);
+  expect(downloadWda).not.toHaveBeenCalled();
+});
+
+test.each(['', '   \n'])('rejects an empty architecture value (%j)', async (value) => {
+  delete process.env.APPIUM_MCP_WDA_APP_PATH;
+  getEnv.mockResolvedValue(value);
+  const result = await prepare();
+  expect(result.ready).toBe(false);
+  expect(result.wda_download).toEqual({status: 'failed', detail: 'No architectures reported for simulator sim'});
+  expect(installApp).not.toHaveBeenCalled();
+});
+
+test('reports native environment lookup errors', async () => {
+  delete process.env.APPIUM_MCP_WDA_APP_PATH;
+  getEnv.mockRejectedValue(new Error('Simulator unavailable'));
+  const result = await prepare();
+  expect(result.ready).toBe(false);
+  expect(result.wda_download).toEqual({status: 'failed', detail: 'Simulator unavailable'});
+  expect(installApp).not.toHaveBeenCalled();
+});
+
+test('requests a refreshed tvOS bundle for the target architecture', async () => {
+  delete process.env.APPIUM_MCP_WDA_APP_PATH;
+  getEnv.mockResolvedValue('x86_64');
+  const result = await prepare({forceRefreshWda: true, platform: 'tvos'});
+  expect(result.ready).toBe(true);
+  expect(downloadWda).toHaveBeenCalledWith(
+    expect.stringContaining('/16.17.7/extracted-tvos-x86_64'),
+    'tvos',
+    'sim',
+    'x86_64',
+  );
 });

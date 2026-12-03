@@ -1,6 +1,6 @@
 {
   "name": "appium-mcp",
-  "version": "1.95.3",
+  "version": "2.1.4",
   "description": "Intelligent MCP server providing AI assistants with powerful tools and resources for Appium mobile automation",
   "bugs": {
     "url": "https://github.com/appium/appium-mcp/issues"
@@ -70,22 +70,21 @@
     "version": "npm run sync-version"
   },
   "dependencies": {
+    "@appium/coresim": "^1.14.0",
     "@appium/support": "^7.2.6",
     "@modelcontextprotocol/sdk": "^1.22.0",
-    "@wdio/logger": "^9.29.1",
+    "@wdio/logger": "^10.2.0",
     "@xmldom/xmldom": "^0.9.8",
     "appium-adb": "^16.0.0",
-    "appium-ios-device": "^3.1.0",
+    "appium-ios-device": "^3.1.24",
     "appium-uiautomator2-driver": "^8.0.0",
-    "appium-webdriveragent": "^16.0.0",
-    "appium-xcuitest-driver": "^12.1.0",
-    "fastmcp": "^4.0.0",
+    "appium-xcuitest-driver": "^12.18.2",
+    "fastmcp": "^4.22.4",
     "ios-mobileprovision-finder": "^1.2.1",
     "lru-cache": "^11.5.0",
-    "node-simctl": "^9.1.0",
     "teen_process": "^4.2.1",
-    "webdriver": "^9.30.0",
-    "xpath": "^0.0.34",
+    "webdriver": "^10.2.0",
+    "xpath": "^0.0.35",
     "zod": "^4.3.6"
   },
   "devDependencies": {
@@ -114,16 +113,13 @@
   },
   "optionalDependencies": {
     "@opentelemetry/api": "^1.9.1",
-    "@opentelemetry/exporter-trace-otlp-http": "^0.222.0",
-    "@opentelemetry/sdk-node": "^0.222.0",
-    "applesign": "^5.0.0"
+    "@opentelemetry/exporter-trace-otlp-grpc": "^0.301.2",
+    "@opentelemetry/exporter-trace-otlp-http": "^0.301.2",
+    "@opentelemetry/sdk-node": "^0.301.2",
+    "applesign": "^7.1.0"
   },
   "overrides": {
     "@puppeteer/browsers": "^3.2.1",
-    "applesign": {
-      "mocha": "^12.0.0",
-      "uuid": "^11.1.1"
-    },
     "deepmerge-ts": "^8.0.2"
   },
   "lint-staged": {
@@ -136,7 +132,7 @@
     ]
   },
   "engines": {
-    "node": ">=22"
+    "node": ">=22.23.4 <23 || >=24.22.1 <25 || >=26.12.1"
   },
   "mcpName": "io.github.appium/appium-mcp"
 }

@@ -1,3 +1,5 @@
+import {XML_FORMAT_SCRIPT, XML_SEARCH_SCRIPT} from './xml-inspector-scripts.js';
+
 /**
  * MCP-UI Utility Functions
  *
@@ -940,22 +942,26 @@ export function createPageSourceInspectorUI(pageSource: string): string {
       background: #1e1e1e;
       color: #d4d4d4;
       padding: 0;
-      overflow: hidden;
+      overflow: auto;
     }
+    summary {
+      padding: 12px 16px;
+      background: #2d2d2d;
+      cursor: pointer;
+      font-size: 14px;
+    }
+    summary .info { margin-left: 8px; }
     .toolbar {
       display: flex;
+      flex-wrap: wrap;
       justify-content: space-between;
       align-items: center;
       padding: 12px 16px;
       background: #2d2d2d;
       border-bottom: 1px solid #3e3e3e;
     }
-    .toolbar-left {
-      display: flex;
-      gap: 8px;
-      align-items: center;
-    }
     .toolbar-right {
+      flex-wrap: wrap;
       display: flex;
       gap: 8px;
     }
@@ -983,7 +989,9 @@ export function createPageSourceInspectorUI(pageSource: string): string {
       color: #999;
     }
     .viewer {
-      height: calc(100vh - 50px);
+      height: 320px;
+      min-height: 160px;
+      resize: vertical;
       overflow: auto;
       padding: 16px;
     }
@@ -1016,25 +1024,34 @@ export function createPageSourceInspectorUI(pageSource: string): string {
       outline: none;
       border-color: #007AFF;
     }
+    mark { background: #ffd700; color: #000; }
+    mark[data-active] { outline: 2px solid #91baff; background: #ff963c; }
+    .search-status { padding: 6px 16px; font-size: 12px; color: #bbb; }
+    .search-status:empty { display: none; }
   </style>
 </head>
 <body>
-  <div class="toolbar">
-    <div class="toolbar-left">
-      <span style="font-size: 14px; font-weight: 500;">📄 Page Source Inspector</span>
+  <details>
+    <summary>
+      <span>📄 Page Source Inspector</span>
       <span class="info">${pageSource.length} characters</span>
+    </summary>
+    <div class="toolbar">
+      <div class="toolbar-right">
+        <input type="text" class="search-box" id="searchBox" placeholder="Search...">
+        <button class="btn btn-secondary" onclick="copyToClipboard()">Copy</button>
+        <button class="btn btn-secondary" onclick="formatXML()">Format</button>
+        <button class="btn" onclick="generateLocators()">Generate Locators</button>
+      </div>
     </div>
-    <div class="toolbar-right">
-      <input type="text" class="search-box" id="searchBox" placeholder="Search...">
-      <button class="btn btn-secondary" onclick="copyToClipboard()">Copy</button>
-      <button class="btn btn-secondary" onclick="formatXML()">Format</button>
-      <button class="btn" onclick="generateLocators()">Generate Locators</button>
+    <div id="searchStatus" class="search-status" role="status" aria-live="polite"></div>
+    <div class="viewer" title="Drag the bottom-right corner to resize vertically">
+      <pre class="xml-content" id="xmlContent">${escapedSource}</pre>
     </div>
-  </div>
-  <div class="viewer">
-    <pre class="xml-content" id="xmlContent">${escapedSource}</pre>
-  </div>
+  </details>
   <script>
+    ${XML_FORMAT_SCRIPT}
+    ${XML_SEARCH_SCRIPT}
     function copyToClipboard() {
       const text = document.getElementById('xmlContent').textContent;
       navigator.clipboard.writeText(text).then(() => {
@@ -1043,13 +1060,9 @@ export function createPageSourceInspectorUI(pageSource: string): string {
     }
 
     function formatXML() {
-      const content = document.getElementById('xmlContent').textContent;
       try {
-        const parser = new DOMParser();
-        const xmlDoc = parser.parseFromString(content, 'text/xml');
-        const serializer = new XMLSerializer();
-        const formatted = serializer.serializeToString(xmlDoc);
-        document.getElementById('xmlContent').textContent = formatted;
+        displayedSource = formatXml(originalSource);
+        renderSource(document.getElementById('searchBox').value);
       } catch (e) {
         alert('Failed to format XML');
       }
@@ -1060,50 +1073,21 @@ export function createPageSourceInspectorUI(pageSource: string): string {
         type: 'tool',
         payload: {
           toolName: 'generate_locators',
-          params: {}
+          params: {query: document.getElementById('searchBox').value.trim()}
         }
       }, '*');
     }
 
     const xmlContent = document.getElementById('xmlContent');
     const originalSource = xmlContent.textContent;
+    let displayedSource = originalSource;
 
-    function appendTextWithHighlights(container, text, searchTerm) {
-      const searchLower = searchTerm.toLowerCase();
-      const textLower = text.toLowerCase();
-      let position = 0;
-
-      while (position < text.length) {
-        const matchIndex = textLower.indexOf(searchLower, position);
-        if (matchIndex === -1) {
-          container.appendChild(document.createTextNode(text.slice(position)));
-          return;
-        }
-
-        if (matchIndex > position) {
-          container.appendChild(
-            document.createTextNode(text.slice(position, matchIndex))
-          );
-        }
-
-        const mark = document.createElement('mark');
-        mark.style.background = '#ffd700';
-        mark.style.color = '#000';
-        mark.textContent = text.slice(matchIndex, matchIndex + searchTerm.length);
-        container.appendChild(mark);
-        position = matchIndex + searchTerm.length;
-      }
-    }
-
+    const searchBox = document.getElementById('searchBox');
+    const xmlSearch = createXmlSearch(xmlContent, document.getElementById('searchStatus'));
     function renderSource(searchTerm = '') {
-      xmlContent.textContent = '';
-      if (!searchTerm) {
-        xmlContent.textContent = originalSource;
-        return;
-      }
-
-      appendTextWithHighlights(xmlContent, originalSource, searchTerm);
+      xmlSearch.render(displayedSource, searchTerm);
     }
+    searchBox.addEventListener('keydown', xmlSearch.handleKeyDown);
 
     // Search functionality
     document.getElementById('searchBox').addEventListener('input', (e) => {

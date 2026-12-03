@@ -1,4 +1,6 @@
 import {describe, test, expect} from '@jest/globals';
+import {DOMParser} from '@xmldom/xmldom';
+import {select} from 'xpath';
 
 import {generateAllElementLocators} from '../locators/generate-all-locators.js';
 
@@ -157,4 +159,178 @@ describe('generateAllElementLocators', () => {
     // Verify all elements are clickable
     expect(result.every((element) => element.clickable === true)).toBe(true);
   });
+});
+
+test('search finds iOS icons by literal attribute substring without matching their ancestors', () => {
+  const xml =
+    '<AppiumAUT><XCUIElementTypeApplication><XCUIElementTypeIcon name="Calendar" label="Calendar" visible="false"/><XCUIElementTypeButton name="Maps"/></XCUIElementTypeApplication></AppiumAUT>';
+  const results = generateAllElementLocators(xml, true, 'xcuitest', {query: '  cAlEnD  ', fetchableOnly: false});
+  expect(results).toHaveLength(1);
+  expect(results[0].tagName).toBe('XCUIElementTypeIcon');
+  expect(Object.values(results[0].locators).some((value) => value.includes('Calendar'))).toBe(true);
+  expect(generateAllElementLocators(xml, true, 'xcuitest', {query: 'missing'})).toEqual([]);
+  expect(generateAllElementLocators(xml, true, 'xcuitest', {query: '.*'})).toEqual([]);
+  expect(generateAllElementLocators(xml, true, 'xcuitest', {fetchableOnly: true}).map((item) => item.tagName)).toEqual([
+    'XCUIElementTypeButton',
+  ]);
+});
+
+test('search matches Android text, resource IDs and element types', () => {
+  const xml =
+    '<hierarchy><android.widget.Button text="Continue" resource-id="app:id/next"/><android.widget.TextView text="Welcome"/></hierarchy>';
+  for (const query of ['continue', 'APP:ID/NEXT', 'widget.Button']) {
+    const results = generateAllElementLocators(xml, true, 'uiautomator2', {query});
+    expect(results).toHaveLength(1);
+    expect(results[0].text).toBe('Continue');
+  }
+});
+
+test.each(['windows', 'mac2', 'custom', ''] as const)(
+  'generic native driver %s generates XPath without mobile interaction attributes',
+  (driverName) => {
+    const xml =
+      '<hierarchy><Panel><Control id="plain"/><Control id="inactive" clickable="false" focusable="false" enabled="false" visible="false"/></Panel></hierarchy>';
+    const results = generateAllElementLocators(xml, true, driverName, {fetchableOnly: true});
+    expect(results.map((element) => element.tagName)).toEqual(['Panel', 'Control', 'Control']);
+    expect(results.every((element) => Boolean(element.locators.xpath))).toBe(true);
+    expect(results.map((element) => element.locators.id)).toContain('inactive');
+    const filtered = generateAllElementLocators(xml, true, driverName, {fetchableOnly: true, query: 'inactive'});
+    expect(filtered).toHaveLength(1);
+    expect(filtered[0].locators.id).toBe('inactive');
+    expect(generateAllElementLocators(xml, true, driverName, {fetchableOnly: true, clickableOnly: true})).toEqual([]);
+  },
+);
+
+test.each(['uiautomator2', 'xcuitest'] as const)(
+  'known mobile driver %s still excludes arbitrary non-interactive elements',
+  (driverName) => {
+    const xml =
+      '<hierarchy><Panel><Control id="plain"/><Control id="click" clickable="true"/><Control id="focus" focusable="true"/></Panel></hierarchy>';
+    const results = generateAllElementLocators(xml, true, driverName, {fetchableOnly: true});
+    expect(results.map((element) => element.locators.id)).toEqual(['click', 'focus']);
+  },
+);
+
+test('preferred XPath attributes take precedence, retain defaults, and uniquely identify quoted values', () => {
+  const xml = `<hierarchy><Control id="first" AutomationId="save" data-testid="save-test"/><Control id="fallback"/><Control id="quoted" AutomationId="He said &quot;it's ready&quot;"/></hierarchy>`;
+  const options = {fetchableOnly: true, xpathAttributes: ['AutomationId', 'data-testid']};
+  const results = generateAllElementLocators(xml, true, 'custom', options);
+  expect(results[0].locators.xpath).toBe('//Control[@AutomationId="save"]');
+  expect(results[1].locators.xpath).toBe('//Control[@id="fallback"]');
+  expect(results[2].locators.xpath).toContain('concat(');
+  const doc = new DOMParser().parseFromString(xml, 'text/xml');
+  for (const result of results) {
+    const nodes = select(result.locators.xpath, doc as any) as any[];
+    expect(nodes).toHaveLength(1);
+    expect(nodes[0].getAttribute('id')).toBe(result.locators.id);
+  }
+  const reversed = generateAllElementLocators(xml, true, 'custom', {
+    xpathAttributes: ['data-testid', 'AutomationId'],
+  });
+  expect(reversed[0].locators.xpath).toBe('//Control[@data-testid="save-test"]');
+  const defaults = generateAllElementLocators(xml, true, 'custom');
+  expect(defaults[0].locators.xpath).toBe('//Control[@id="first"]');
+});
+
+test('duplicate custom attribute values still produce distinct XPath candidates', () => {
+  const xml = '<hierarchy><Control AutomationId="same"/><Control AutomationId="same"/></hierarchy>';
+  const results = generateAllElementLocators(xml, true, 'custom', {xpathAttributes: ['AutomationId']});
+  expect(results.map((element) => element.locators.xpath)).toEqual([
+    '(//Control[@AutomationId="same"])[1]',
+    '(//Control[@AutomationId="same"])[2]',
+  ]);
+});
+
+test('duplicate quoted attribute values are not suggested as unique simple locators', () => {
+  const xml =
+    '<hierarchy><XCUIElementTypeButton name="Say &quot;hi&quot;" enabled="true" visible="true"/><XCUIElementTypeButton name="Say &quot;hi&quot;" enabled="true" visible="true"/></hierarchy>';
+  const results = generateAllElementLocators(xml, true, 'xcuitest');
+  expect(results).toHaveLength(2);
+  for (const result of results) {
+    expect(result.locators['accessibility id']).toBeUndefined();
+  }
+  const single = generateAllElementLocators(
+    '<hierarchy><XCUIElementTypeButton name="Say &quot;hi&quot;" enabled="true" visible="true"/></hierarchy>',
+    true,
+    'xcuitest',
+  );
+  expect(single[0].locators['accessibility id']).toBe('Say "hi"');
+});
+
+test('a quoted iOS name is kept in the predicate and class chain', () => {
+  const xml =
+    '<hierarchy><XCUIElementTypeApplication><XCUIElementTypeWindow><XCUIElementTypeButton name="Say &quot;hi&quot;" enabled="true" visible="true"/></XCUIElementTypeWindow></XCUIElementTypeApplication></hierarchy>';
+  const button = generateAllElementLocators(xml, true, 'xcuitest').find(
+    (element) => element.tagName === 'XCUIElementTypeButton',
+  );
+  expect(button?.locators['accessibility id']).toBe('Say "hi"');
+  expect(button?.locators['-ios predicate string']).toBe(`name == 'Say "hi"'`);
+  expect(button?.locators['-ios class chain']).toBe(`**/XCUIElementTypeButton[\`name == 'Say "hi"'\`]`);
+  expect(button?.locators.xpath).toBe(`//XCUIElementTypeButton[@name='Say "hi"']`);
+});
+
+test('a quoted Android text is kept in the uiautomator selector', () => {
+  const xml =
+    '<hierarchy><android.widget.FrameLayout><android.widget.Button text="Say &quot;hi&quot;" clickable="true" enabled="true" displayed="true"/></android.widget.FrameLayout></hierarchy>';
+  const button = generateAllElementLocators(xml, true, 'uiautomator2').find(
+    (element) => element.tagName === 'android.widget.Button',
+  );
+  expect(button?.locators.xpath).toBe(`//android.widget.Button[@text='Say "hi"']`);
+  expect(button?.locators['-android uiautomator']).toBe(`new UiSelector().text("Say \\"hi\\"")`);
+});
+
+test('a backslash inside Android text is kept as is in the uiautomator selector', () => {
+  const xml =
+    '<hierarchy><android.widget.FrameLayout><android.widget.Button text="C:\\Temp" clickable="true" enabled="true" displayed="true"/></android.widget.FrameLayout></hierarchy>';
+  const button = generateAllElementLocators(xml, true, 'uiautomator2').find(
+    (element) => element.tagName === 'android.widget.Button',
+  );
+  expect(button?.locators['-android uiautomator']).toBe(`new UiSelector().text("C:\\Temp")`);
+});
+
+test('Android text ending in a backslash is not used in the uiautomator selector', () => {
+  const xml =
+    '<hierarchy><android.widget.FrameLayout><android.widget.Button text="C:\\Temp\\" clickable="true" enabled="true" displayed="true"/></android.widget.FrameLayout></hierarchy>';
+  const button = generateAllElementLocators(xml, true, 'uiautomator2').find(
+    (element) => element.tagName === 'android.widget.Button',
+  );
+  expect(button?.locators.xpath).toBe(`//android.widget.Button[@text="C:\\Temp\\"]`);
+  expect(button?.locators['-android uiautomator']).toBeUndefined();
+});
+
+test('backticks in an iOS name are doubled only in the class chain', () => {
+  const xml =
+    '<hierarchy><XCUIElementTypeButton name="Say &quot;hi&quot; `again`" enabled="true" visible="true"/></hierarchy>';
+  const button = generateAllElementLocators(xml, true, 'xcuitest').find(
+    (element) => element.tagName === 'XCUIElementTypeButton',
+  );
+  expect(button?.locators['-ios predicate string']).toBe(`name == 'Say "hi" \`again\`'`);
+  expect(button?.locators['-ios class chain']).toBe(`**/XCUIElementTypeButton[\`name == 'Say "hi" \`\`again\`\`'\`]`);
+});
+
+test('an apostrophe stays inside double quotes', () => {
+  const xml = `<hierarchy><XCUIElementTypeButton name="It's fine" enabled="true" visible="true"/></hierarchy>`;
+  const button = generateAllElementLocators(xml, true, 'xcuitest').find(
+    (element) => element.tagName === 'XCUIElementTypeButton',
+  );
+  expect(button?.locators['-ios predicate string']).toBe(`name == "It's fine"`);
+  expect(button?.locators['-ios class chain']).toBe(`**/XCUIElementTypeButton[\`name == "It's fine"\`]`);
+});
+
+test('a name with both quotes is escaped inside the predicate', () => {
+  const xml = `<hierarchy><XCUIElementTypeButton name="He said &quot;it's ready&quot;" enabled="true" visible="true"/></hierarchy>`;
+  const button = generateAllElementLocators(xml, true, 'xcuitest').find(
+    (element) => element.tagName === 'XCUIElementTypeButton',
+  );
+  expect(button?.locators['-ios predicate string']).toBe(`name == "He said \\"it's ready\\""`);
+  expect(button?.locators['-ios class chain']).toBe(`**/XCUIElementTypeButton[\`name == "He said \\"it's ready\\""\`]`);
+});
+
+test('a backslash in an iOS name is escaped in the predicate and class chain', () => {
+  const xml = `<hierarchy><XCUIElementTypeButton name="\\u0041" enabled="true" visible="true"/></hierarchy>`;
+  const button = generateAllElementLocators(xml, true, 'xcuitest').find(
+    (element) => element.tagName === 'XCUIElementTypeButton',
+  );
+  expect(button?.locators['-ios predicate string']).toBe(`name == "\\\\u0041"`);
+  expect(button?.locators['-ios class chain']).toBe(`**/XCUIElementTypeButton[\`name == "\\\\u0041"\`]`);
 });

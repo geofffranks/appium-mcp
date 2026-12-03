@@ -1,3 +1,7 @@
+import {mkdtemp, rm, writeFile} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+
 import {afterEach, beforeEach, describe, test, expect, jest} from '@jest/globals';
 
 // ── module mocks ──────────────────────────────────────────────────────────────
@@ -13,18 +17,7 @@ const mockAttachToSession = jest.fn<(options: Record<string, unknown>) => Promis
 
 let mockSelectedDevicePlatform: 'android' | 'ios' | null = 'ios';
 let mockSelectedDevice: string | null = 'device-udid';
-const mockManagedWdaStart = jest.fn(async (_options: Record<string, unknown>) => ({
-  status: 'ready',
-  record: {endpoint: {url: 'http://127.0.0.1:8123', port: 8123}},
-}));
-const ownedWda = {identity: {udid: 'device-udid', platform: 'ios'}, endpoint: {url: 'http://127.0.0.1:8123', port: 8123}};
-const mockLeaseWda = jest.fn((_url: string, _lease: string): typeof ownedWda | null | undefined => ownedWda);
-const mockReleaseWda = jest.fn();
-const mockReady = jest.fn(async (_endpoint: typeof ownedWda.endpoint, _identity: typeof ownedWda.identity) => true);
-const mockPrepareMode = jest.fn(async (_udid: string, _platform: string, requested?: boolean) => requested ?? true);
-const mockCheckMode = jest.fn(async (_udid: string, _platform: string, requested?: boolean) => requested ?? true);
 const mockCreateLocal = jest.fn(async (..._args: unknown[]) => ['local-ios-session', {}]);
-jest.unstable_mockModule('../../../utils/simulator-session-mode.js', () => ({prepareSimulatorSessionMode: mockPrepareMode, checkSimulatorSessionMode: mockCheckMode}));
 
 jest.unstable_mockModule('../../../tools/session/select-device', () => ({
   getSelectedLocalDevice: () =>
@@ -56,22 +49,18 @@ jest.unstable_mockModule('../../../devicemanager/ios-manager', () => ({
   },
 }));
 
-jest.unstable_mockModule('../../../utils/managed-simulator-wda.js', () => ({startManagedSimulatorWda: mockManagedWdaStart, simulatorWdaLifecycleDependencies: {isEndpointReady: mockReady}}));
-jest.unstable_mockModule('../../../utils/simulator-wda-identity.js', () => ({createSimulatorWdaArtifactIdentity: async () => ({artifact: 'test-artifact', toolchain: 'test-toolchain'})}));
-jest.unstable_mockModule('../../../utils/simulator-wda-lifecycle.js', () => ({
-  leaseSimulatorWdaEndpoint: mockLeaseWda,
-  releaseSimulatorWdaSession: mockReleaseWda,
-  transferSimulatorWdaSessionLease: jest.fn(() => true),
-}));
-jest.unstable_mockModule('../../../utils/simulator-wda-app.js', () => ({validateSimulatorWdaApp: async (appPath: string) => ({path: appPath, bundleId: 'com.facebook.WebDriverAgentRunner'})}));
 jest.unstable_mockModule('teen_process', () => ({exec: async () => ({stdout: 'Xcode 26.2\nBuild version 17C123'})}));
 
 jest.unstable_mockModule('../../../logger', () => ({
   default: {debug: () => {}, info: () => {}, warn: () => {}, error: () => {}},
 }));
 
+const mockEmbeddedSession = jest.fn(async (_legacy: unknown, _caps: unknown) => ['android-id', {}]);
+
 jest.unstable_mockModule('appium-uiautomator2-driver', () => ({
-  AndroidUiautomator2Driver: class {},
+  AndroidUiautomator2Driver: class {
+    createSession = mockEmbeddedSession;
+  },
 }));
 jest.unstable_mockModule('appium-xcuitest-driver', () => ({
   XCUITestDriver: class {
@@ -104,6 +93,7 @@ jest.unstable_mockModule('../../../session-store', () => ({
   setActiveSession: jest.fn(),
   safeDeleteSession: jest.fn(),
   getPlatformName: jest.fn(),
+  isRemoteDriverSession: jest.fn(() => false),
   PLATFORM: {ios: 'iOS', android: 'Android'},
 }));
 
@@ -118,6 +108,7 @@ jest.unstable_mockModule('../../../ui/mcp-ui-utils', () => ({
 const {
   getDriver,
   getSessionOwnership,
+  getSessionInfo,
   getSessionId,
   listSessions,
   detachSession,
@@ -128,6 +119,7 @@ const {
 
 const mockGetDriver = getDriver as jest.MockedFunction<typeof getDriver>;
 const mockGetSessionOwnership = getSessionOwnership as jest.MockedFunction<typeof getSessionOwnership>;
+const mockGetSessionInfo = getSessionInfo as jest.MockedFunction<typeof getSessionInfo>;
 const mockGetSessionId = getSessionId as jest.MockedFunction<typeof getSessionId>;
 const mockListSessions = listSessions as jest.MockedFunction<typeof listSessions>;
 const mockDetachSession = detachSession as jest.MockedFunction<typeof detachSession>;
@@ -157,7 +149,6 @@ let mockFetch: jest.MockedFunction<typeof fetch>;
 
 beforeEach(() => {
   jest.clearAllMocks();
-  mockLeaseWda.mockImplementation((url) => url === ownedWda.endpoint.url ? ownedWda : undefined);
   mockSelectedDevicePlatform = 'ios';
   mockSelectedDevice = 'device-udid';
   mockGetSessionOwnership.mockReturnValue(null);
@@ -183,6 +174,86 @@ describe('operator connection policy integration', () => {
   const originalEnv = {...process.env};
   afterEach(() => {
     process.env = {...originalEnv};
+  });
+
+  test.each([
+    {
+      form: 'top-level',
+      rejected: {'appium:systemPort': 8201},
+      supplied: {'appium:adbListenAllNetwork': true, 'appium:remoteAdbHost': 'unused'},
+    },
+    {
+      form: 'grouped',
+      rejected: {'appium:options': {systemPort: 8201}},
+      supplied: {
+        'appium:options': {adbListenAllNetwork: true, 'appium:remoteAdbHost': 'unused', deviceName: 'test-device'},
+      },
+    },
+  ])(
+    'applies operator JSON rules to $form tool input before invoking the embedded driver',
+    async ({form, rejected, supplied}) => {
+      const dir = await mkdtemp(join(tmpdir(), 'appium-mcp-policy-'));
+      try {
+        mockSelectedDevicePlatform = 'android';
+        mockListSessions.mockReturnValue([]);
+        process.env.CAPABILITIES_CONFIG = join(dir, 'caps.json');
+        const config = {
+          android: {
+            'appium:adbListenAllNetwork': false,
+            $toolInput: {ignore: ['appium:adbListenAllNetwork', 'appium:remoteAdbHost'], reject: ['appium:systemPort']},
+          },
+        };
+        await writeFile(process.env.CAPABILITIES_CONFIG, JSON.stringify(config));
+        const tool = await getToolExecute();
+        mockSelectedDevice = null;
+        const rejectedResult = await tool.execute(
+          {action: 'create', platform: 'android', capabilities: JSON.stringify(rejected)},
+          undefined,
+        );
+        expect(rejectedResult.isError).toBe(true);
+        expect(rejectedResult.content[0].text).toContain('systemPort');
+        expect(rejectedResult.content[0].text).not.toContain('select_device');
+        expect(mockEmbeddedSession).not.toHaveBeenCalled();
+        const result = await tool.execute(
+          {action: 'create', platform: 'android', capabilities: JSON.stringify(supplied)},
+          undefined,
+        );
+        expect(result.isError).not.toBe(true);
+        const caps = mockEmbeddedSession.mock.lastCall?.[1];
+        expect(caps).toMatchObject({alwaysMatch: {'appium:adbListenAllNetwork': false}});
+        expect(caps).not.toHaveProperty(['alwaysMatch', 'appium:remoteAdbHost']);
+        if (form === 'grouped') {
+          expect(caps).toHaveProperty(['alwaysMatch', 'appium:options'], {deviceName: 'test-device'});
+        }
+      } finally {
+        await rm(dir, {recursive: true, force: true});
+      }
+    },
+  );
+
+  test('requires a remote URL for general sessions before reading configuration', async () => {
+    process.env.CAPABILITIES_CONFIG = '/missing/configuration.json';
+    const result = await createSessionAction({platform: 'general'});
+    expect(result.content[0]).toMatchObject({text: 'platform=general requires remoteServerUrl.'});
+  });
+
+  test.each([
+    {config: {$toolInput: {}}, platform: 'android' as const, remoteServerUrl: undefined},
+    {config: {general: {$toolInput: {}}}, platform: 'general' as const, remoteServerUrl: 'http://localhost:4723'},
+  ])('reports misplaced $toolInput in $config', async ({config, platform, remoteServerUrl}) => {
+    const dir = await mkdtemp(join(tmpdir(), 'appium-mcp-policy-'));
+    try {
+      mockSelectedDevice = null;
+      process.env.CAPABILITIES_CONFIG = join(dir, 'caps.json');
+      await writeFile(process.env.CAPABILITIES_CONFIG, JSON.stringify(config));
+      const result = await createSessionAction({platform, remoteServerUrl});
+      expect(result.isError).toBe(true);
+      expect(result.content[0]).toMatchObject({text: 'Place CAPABILITIES_CONFIG $toolInput under android or ios.'});
+      expect(mockNewSession).not.toHaveBeenCalled();
+      expect(mockEmbeddedSession).not.toHaveBeenCalled();
+    } finally {
+      await rm(dir, {recursive: true, force: true});
+    }
   });
 
   test.each([undefined, 'true', 'false'])('passes direct-connect setting %s to create and attach', async (value) => {
@@ -246,6 +317,11 @@ describe('appium_session_management tool', () => {
         },
       ] as any);
       mockGetSessionId.mockReturnValue('abc123');
+      mockGetSessionInfo.mockReturnValue({
+        driver: {constructor: {name: 'AndroidDriver'}},
+        remoteServerUrl: undefined,
+        metadata: {deviceType: 'physical', udid: 'device-udid'},
+      } as any);
       mockGetDriver.mockReturnValue({
         constructor: {name: 'AndroidDriver'},
       } as any);
@@ -502,7 +578,7 @@ describe('appium_session_management tool', () => {
       expect(result.content[0].text).not.toContain('secret');
     });
 
-    test('detaches an existing attached session before re-attaching the same id', async () => {
+    test('replaces an existing attached session without detaching it first', async () => {
       const tool = await getToolExecute();
       mockGetSessionOwnership.mockReturnValue('attached');
       mockFetch.mockResolvedValue({
@@ -520,8 +596,9 @@ describe('appium_session_management tool', () => {
       );
 
       expect(result.isError).toBeFalsy();
-      expect(mockDetachSession).toHaveBeenCalledWith('borrowed');
+      expect(mockDetachSession).not.toHaveBeenCalled();
       expect(mockAttachToSession).toHaveBeenCalled();
+      expect(mockSetSession).toHaveBeenCalled();
     });
 
     test('rejects attaching over an existing owned session', async () => {
@@ -573,129 +650,6 @@ describe('appium_session_management tool', () => {
       const tool = await getToolExecute();
       const result = await tool.execute({action: 'create'}, undefined);
       expect(result.content[0].text).toBe('platform is required for create action');
-    });
-
-    test.each([
-      {'appium:noReset': false},
-      {'appium:useNewWDA': true},
-    ])('rejects incompatible managed WDA capabilities before startup: %o', async (capabilities) => {
-      mockSelectedDevicePlatform = 'ios';
-      mockSelectedDevice = 'device-udid';
-      mockManagedWdaStart.mockClear();
-      const result = await createSessionAction({platform: 'ios', capabilities});
-      expect(result.isError).toBe(true);
-      expect(result.content[0].type === 'text' ? result.content[0].text : '').toContain('requires appium:noReset=true');
-      expect(mockManagedWdaStart).not.toHaveBeenCalled();
-      expect(mockSetSession).not.toHaveBeenCalled();
-    });
-
-    test('local iOS simulator reuses managed WDA and disables duplicate startup', async () => {
-      mockSelectedDevicePlatform = 'ios';
-      mockSelectedDevice = 'device-udid';
-      mockManagedWdaStart.mockClear();
-      mockListSessions.mockReturnValue([]);
-      const result = await createSessionAction({platform: 'ios'});
-      const responseText = result.content.find((block) => block.type === 'text');
-      expect(responseText?.type === 'text' ? responseText.text : '').not.toContain('Failed to create session');
-      expect(mockManagedWdaStart.mock.calls[0]?.[0]).toEqual(expect.objectContaining({udid: 'device-udid', platform: 'ios'}));
-      expect(mockNewSession).not.toHaveBeenCalled();
-      expect(mockSetSession).toHaveBeenCalledWith(
-        expect.anything(),
-        expect.anything(),
-        expect.objectContaining({
-          'appium:webDriverAgentUrl': 'http://127.0.0.1:8123',
-          'appium:noReset': true,
-        }),
-        'owned',
-      );
-      expect(mockLeaseWda).toHaveBeenCalledWith(ownedWda.endpoint.url, expect.any(String));
-      expect(mockCreateLocal).toHaveBeenCalledWith(null, expect.objectContaining({alwaysMatch: expect.objectContaining({'appium:isHeadless': true})}));
-      expect(mockPrepareMode.mock.invocationCallOrder[0]).toBeLessThan(mockManagedWdaStart.mock.invocationCallOrder[0]);
-      expect(mockCheckMode.mock.invocationCallOrder[0]).toBeLessThan(mockCreateLocal.mock.invocationCallOrder[0]);
-    });
-
-    test.each([undefined, false])('attaches to a prepared windowed WDA with requested mode %s', async (requested) => {
-      mockSelectedDevice = null;
-      mockListSessions.mockReturnValue([]);
-      mockCheckMode.mockResolvedValueOnce(false);
-      const result = await createSessionAction({platform: 'ios', capabilities: {
-        'appium:webDriverAgentUrl': ownedWda.endpoint.url,
-        'appium:isHeadless': requested,
-      }});
-      expect(result.isError).not.toBe(true);
-      expect(mockPrepareMode).not.toHaveBeenCalled();
-      expect(mockManagedWdaStart).not.toHaveBeenCalled();
-      expect(mockReady).toHaveBeenCalledWith(ownedWda.endpoint, ownedWda.identity);
-      expect(mockCheckMode).toHaveBeenCalledWith('device-udid', 'ios', requested);
-      expect(mockCreateLocal).toHaveBeenCalledWith(null, expect.objectContaining({alwaysMatch: expect.objectContaining({
-        'appium:udid': 'device-udid', 'appium:isHeadless': false,
-      })}));
-    });
-
-    test.each([
-      [{'appium:udid': 'different-device'}, 'belongs to'],
-      [{platformName: 'tvOS'}, 'belongs to'],
-      [{}, 'not healthy'],
-    ])('rejects an unavailable or mismatched owned endpoint (%j)', async (capabilities, reason) => {
-      mockReady.mockResolvedValueOnce(false);
-      const result = await createSessionAction({platform: 'ios', capabilities: {
-        'appium:webDriverAgentUrl': ownedWda.endpoint.url, ...capabilities,
-      }});
-      expect(result.isError).toBe(true);
-      expect(result.content[0]).toMatchObject({text: expect.stringContaining(reason)});
-      expect(mockCheckMode).not.toHaveBeenCalled();
-      expect(mockCreateLocal).not.toHaveBeenCalled();
-      expect(mockReleaseWda).toHaveBeenCalledWith(mockLeaseWda.mock.calls[0][1]);
-      mockReady.mockReset().mockResolvedValue(true);
-    });
-
-    test.each([false, true])('rejects mode drift before invoking the driver (prepared URL: %s)', async (prepared) => {
-      mockCheckMode.mockRejectedValueOnce(new Error('Restore the matching simulator UI client state'));
-      const capabilities = prepared ? {'appium:webDriverAgentUrl': ownedWda.endpoint.url, 'appium:isHeadless': true} : {};
-      const result = await createSessionAction({platform: 'ios', capabilities});
-      expect(result.isError).toBe(true);
-      expect(mockCheckMode).toHaveBeenCalledWith('device-udid', 'ios', true);
-      expect(mockCreateLocal).not.toHaveBeenCalled();
-      expect(mockReleaseWda).toHaveBeenCalledWith(mockLeaseWda.mock.calls[0][1]);
-    });
-
-    test.each([{fullReset: true}, {noReset: false}, {noReset: 'false'}, {noReset: 'false', fullReset: 'true'}, {usePreinstalledWDA: 'true'}, {udid: 'different-device'}])('checks nested managed options before calling the driver (%j)', async (options) => {
-      const result = await createSessionAction({platform: 'ios', capabilities: {
-        'appium:options': {webDriverAgentUrl: ownedWda.endpoint.url, ...options},
-      }});
-      expect(result.isError).toBe(true);
-      expect(mockManagedWdaStart).not.toHaveBeenCalled();
-      expect(mockCreateLocal).not.toHaveBeenCalled();
-    });
-
-    test('uses the nested mode and URL instead of competing flat options', async () => {
-      mockListSessions.mockReturnValue([]);
-      const result = await createSessionAction({platform: 'ios', capabilities: {
-        'appium:webDriverAgentUrl': 'http://example.test:8100',
-        'appium:isHeadless': false,
-        'appium:options': {webDriverAgentUrl: ownedWda.endpoint.url, isHeadless: true},
-      }});
-      expect(result.isError).not.toBe(true);
-      expect(mockCheckMode).toHaveBeenCalledWith('device-udid', 'ios', true);
-      const caps = (mockCreateLocal.mock.calls[0][1] as {alwaysMatch: Record<string, unknown>}).alwaysMatch;
-      expect(caps).toMatchObject({'appium:webDriverAgentUrl': ownedWda.endpoint.url, 'appium:isHeadless': true, 'appium:noReset': true});
-      expect(caps).not.toHaveProperty('appium:options');
-    });
-
-    test('rejects managed WDA when its session lease cannot be acquired', async () => {
-      mockSelectedDevicePlatform = 'ios';
-      mockSelectedDevice = 'device-udid';
-      mockManagedWdaStart.mockClear();
-      mockLeaseWda.mockReturnValueOnce(null);
-
-      const result = await createSessionAction({platform: 'ios'});
-
-      expect(result.isError).toBe(true);
-      expect(result.content.find((block) => block.type === 'text')).toEqual(
-        expect.objectContaining({text: expect.stringContaining('no longer available for leasing')}),
-      );
-      expect(mockNewSession).not.toHaveBeenCalled();
-      expect(mockSetSession).not.toHaveBeenCalled();
     });
 
     test('returns error when capabilities JSON is invalid', async () => {
@@ -824,8 +778,8 @@ describe('buildIOSCapabilities', () => {
     expect(caps.platformName).toBe('iOS');
     expect(caps['appium:deviceName']).toBe('iPhone 12');
     expect(caps['appium:platformVersion']).toBe('16.0');
-    expect(caps['appium:usePrebuiltWDA']).toBe(false);
-    expect(caps['appium:wdaStartupRetries']).toBe(1);
+    expect(caps['appium:usePrebuiltWDA']).toBe(true);
+    expect(caps['appium:wdaStartupRetries']).toBe(4);
     expect(caps['custom:cap']).toBe('value');
     expect(caps['appium:bundleId']).toBe('com.example.app');
   });
