@@ -63,7 +63,10 @@ test('list returns exact driver-confirmed simulator identity without exposing ca
     {sessionId: 'remote', driver: 'Object', platform: 'iOS', ownership: 'attached', remote: true, deviceType: null, udid: null},
     {sessionId: 'unknown', driver: 'XCUITestDriver', platform: 'iOS', ownership: 'owned', remote: false, deviceType: null, udid: null},
   ]});
-  expect(result.content).toEqual([{type: 'text', text: expect.stringContaining('Sessions:')}]);
+  expect(result.content).toEqual([
+    {type: 'text', text: expect.stringContaining('Sessions:')},
+    {type: 'text', text: JSON.stringify(result.structuredContent)},
+  ]);
   expect(JSON.stringify(result)).not.toMatch(/secret|untrusted|capabilities|localhost/);
 });
 

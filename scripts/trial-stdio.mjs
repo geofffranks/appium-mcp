@@ -13,6 +13,8 @@ const lappieRoot = process.argv[2];
 const normalize = lappieRoot
   ? (await import(pathToFileURL(resolve(lappieRoot, 'mobile/acceptance/pilot/managedWorkflow.mjs')).href)).checkResult
   : (response) => response.structuredContent;
+const {simulatorModuleUrl} = await import('../dist/utils/simulator-session-mode.js');
+assert.equal(typeof (await import(simulatorModuleUrl())).getSimulator, 'function');
 const id = 'trial-remote';
 const home = await mkdtemp(join(tmpdir(), 'appium-mcp-stdio-'));
 const persisted = join(home, 'sessions');
@@ -51,6 +53,10 @@ try {
   assert(!created.isError, JSON.stringify(created));
   const listed = await manage({action: 'list'});
   assert.match(listed.content[0].text, /Sessions:/);
+  assert.deepEqual(JSON.parse(listed.content[1].text), listed.structuredContent);
+  if (lappieRoot) {
+    assert.deepEqual(normalize({content: listed.content}, 'appium_session_management'), listed.structuredContent);
+  }
   const {sessions: [row]} = normalize(listed, 'appium_session_management');
   assert.deepEqual(row, {sessionId: id, driver: row.driver, platform: 'iOS', ownership: 'owned', remote: true,
     deviceType: null, udid: null});

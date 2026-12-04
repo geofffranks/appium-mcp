@@ -29,5 +29,10 @@ export async function listSessionsAction(): Promise<ContentResult> {
 
   const text = sessions.length === 0 ? 'No active sessions found.' :
     `Active session: ${activeSessionId || 'Unknown'}\nSelect with: action=select { "sessionId": "..." }\n\nSessions:\n${sessionSummary}`;
-  return {...textResult(redactUrlCredentials(text)), structuredContent: {sessions: rows}};
+  const structuredContent = {sessions: rows};
+  // Gateways that do not forward structuredContent can still relay the JSON block.
+  return {
+    content: [...textResult(redactUrlCredentials(text)).content, {type: 'text', text: JSON.stringify(structuredContent)}],
+    structuredContent,
+  };
 }
