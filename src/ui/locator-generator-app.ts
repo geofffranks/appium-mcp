@@ -76,6 +76,7 @@ export function createLocatorGeneratorAppUI(): string {
     }
     .selector {
       flex: 1;
+      white-space: pre-wrap;
       overflow-x: auto;
       padding: 4px 8px;
       border-radius: 3px;
@@ -146,6 +147,12 @@ export function createLocatorGeneratorAppUI(): string {
         card.appendChild(detail);
       }
 
+      // Values keep their line breaks so that locators match the element, but HTML would render a
+      // line break like a space, so show them as \\n
+      function showLineBreaks(value) {
+        return typeof value === 'string' ? value.replace(/\\n/g, '\\\\n') : value;
+      }
+
       function appendBadge(container, label, className) {
         const badge = document.createElement('span');
         badge.className = 'badge ' + className;
@@ -201,8 +208,8 @@ export function createLocatorGeneratorAppUI(): string {
           header.append(heading, badges);
           card.appendChild(header);
 
-          appendTextDetail(card, 'Text', element.text, false);
-          appendTextDetail(card, 'Content Desc', element.contentDesc, false);
+          appendTextDetail(card, 'Text', showLineBreaks(element.text), false);
+          appendTextDetail(card, 'Content Desc', showLineBreaks(element.contentDesc), false);
           appendTextDetail(card, 'Resource ID', element.resourceId, true);
 
           const locatorList = document.createElement('div');

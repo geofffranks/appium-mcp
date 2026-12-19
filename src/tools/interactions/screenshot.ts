@@ -1,9 +1,10 @@
-import {fs, imageUtil} from '@appium/support';
+import {fs} from '@appium/support';
 import type {ContentResult, FastMCP} from 'fastmcp';
 import z from 'zod';
 
 import {getScreenshot} from '../../command.js';
 import {elementUUIDScheme} from '../../schema.js';
+import {imageUtil} from '../../utils/image.js';
 import {resolveScreenshotDir} from '../../utils/paths.js';
 import {saveScreenshotFile} from '../../utils/screenshot-file.js';
 import {resolveDriver, textResult, errorResult, toolErrorMessage} from '../tool-response.js';

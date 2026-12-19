@@ -1,3 +1,70 @@
+## [3.2.0](https://github.com/appium/appium-mcp/compare/v3.1.0...v3.2.0) (2026-12-19)
+
+### Features
+
+* **experimental:** expose appium_perform_actions in agent-focused ([#670](https://github.com/appium/appium-mcp/issues/670)) ([16f9084](https://github.com/appium/appium-mcp/commit/16f908438e4059563890941e81daa36159b70174))
+* **experimental:** pinch on a live snapshot ref with W3C touch actions ([#671](https://github.com/appium/appium-mcp/issues/671)) ([7b4fe0d](https://github.com/appium/appium-mcp/commit/7b4fe0de265503b32fac9483429fb9722b21dca5))
+
+## [3.1.0](https://github.com/appium/appium-mcp/compare/v3.0.3...v3.1.0) (2026-12-16)
+
+### Features
+
+* **experimental:** agent-oriented compact snapshots and UI interactions ([#652](https://github.com/appium/appium-mcp/issues/652)) ([45c45be](https://github.com/appium/appium-mcp/commit/45c45bef58e7c9a227ba5b3cefee3c1c73045d20))
+
+## [3.0.3](https://github.com/appium/appium-mcp/compare/v3.0.2...v3.0.3) (2026-12-15)
+
+### Bug Fixes
+
+* **ui:** preserve line breaks in locator selectors ([#668](https://github.com/appium/appium-mcp/issues/668)) ([1975e09](https://github.com/appium/appium-mcp/commit/1975e09fbd2e4df8fdc6d09b0264a2fc29f021b2))
+
+## [3.0.2](https://github.com/appium/appium-mcp/compare/v3.0.1...v3.0.2) (2026-12-15)
+
+### Bug Fixes
+
+* **locators:** keep line breaks in attribute values ([#650](https://github.com/appium/appium-mcp/issues/650)) ([4017237](https://github.com/appium/appium-mcp/commit/4017237f8969cc3e09b4d72e2fd6d4de15048c91))
+
+## [3.0.1](https://github.com/appium/appium-mcp/compare/v3.0.0...v3.0.1) (2026-12-15)
+
+### Bug Fixes
+
+* **command:** proxy WebView commands to Chromedriver in embedded UiAutomator2 sessions ([#654](https://github.com/appium/appium-mcp/issues/654)) ([fbee92e](https://github.com/appium/appium-mcp/commit/fbee92efae2ce169a92cd694e36445bd5a345b2f)), closes [#651](https://github.com/appium/appium-mcp/issues/651)
+
+## [3.0.0](https://github.com/appium/appium-mcp/compare/v2.1.5...v3.0.0) (2026-12-09)
+
+### ⚠ BREAKING CHANGES
+
+* embedded sessions now use the Appium 4 drivers (UiAutomator2 9, XCUITest 13), and npm 10 is required.
+
+* fix(logger): keep errorStream off stdout in stdio mode
+
+@appium/logger 3 (via @appium/support 8) routes error-level output to a
+separate errorStream, so ensureLoggerWritesToStderr now guards it too.
+
+* fix(caps): drop capabilities removed by Appium 4 and XCUITest 13
+
+Remove appium:eventTimings (no longer an Appium 4 base constraint),
+appium:safariSocketChunkSize (removed in XCUITest 13), and
+appium:useSimpleBuildTest and appium:launchWithIDB (removed in XCUITest 11).
+
+* docs: load sharp via src/utils/image.ts in AI finder design docs
+
+@appium/support 8 no longer exports imageUtil; sharp is now an optional
+dependency loaded by src/utils/image.ts.
+
+* fix: preserve embedded session settings across the Appium 4 migration
+
+* fix: apply initial settings to embedded sessions and normalize prefixed timeouts
+
+### Features
+
+* move to Appium 4 and handle embedded driver compatibility ([#648](https://github.com/appium/appium-mcp/issues/648)) ([d7a882a](https://github.com/appium/appium-mcp/commit/d7a882a851b2fcb8f1ce746f2f086c7bb79bea1d))
+
+## [2.1.5](https://github.com/appium/appium-mcp/compare/v2.1.4...v2.1.5) (2026-12-07)
+
+### Bug Fixes
+
+* **ui:** call registered tools from the session and app list buttons ([#636](https://github.com/appium/appium-mcp/issues/636)) ([ae3ee7f](https://github.com/appium/appium-mcp/commit/ae3ee7f39c93158e2316091b8a8142eec45f7371))
+
 ## [2.1.4](https://github.com/appium/appium-mcp/compare/v2.1.3...v2.1.4) (2026-12-02)
 
 ### Miscellaneous Chores

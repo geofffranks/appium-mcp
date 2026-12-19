@@ -691,8 +691,8 @@ export function createSessionDashboardUI(sessionInfo: {
         window.parent.postMessage({
           type: 'tool',
           payload: {
-            toolName: 'delete_session',
-            params: {}
+            toolName: 'appium_session_management',
+            params: {action: 'delete', sessionId: ${escapeScriptValue(sessionIdStr)}}
           }
         }, '*');
       }
@@ -732,8 +732,8 @@ export function createLocatorGeneratorUI(
           ${element.displayed ? '<span class="badge badge-displayed">Displayed</span>' : ''}
         </div>
       </div>
-      ${element.text ? `<p class="element-text"><strong>Text:</strong> ${escapeHtml(element.text)}</p>` : ''}
-      ${element.contentDesc ? `<p class="element-text"><strong>Content Desc:</strong> ${escapeHtml(element.contentDesc)}</p>` : ''}
+      ${element.text ? `<p class="element-text"><strong>Text:</strong> ${escapeHtml(showLineBreaks(element.text))}</p>` : ''}
+      ${element.contentDesc ? `<p class="element-text"><strong>Content Desc:</strong> ${escapeHtml(showLineBreaks(element.contentDesc))}</p>` : ''}
       ${element.resourceId ? `<p class="element-text"><strong>Resource ID:</strong> <code>${escapeHtml(element.resourceId)}</code></p>` : ''}
       <div class="locators-list">
         ${Object.entries(element.locators)
@@ -856,6 +856,7 @@ export function createLocatorGeneratorUI(
     }
     .selector {
       flex: 1;
+      white-space: pre-wrap;
       font-size: 12px;
       font-family: 'Monaco', 'Menlo', monospace;
       background: white;
@@ -1273,7 +1274,8 @@ export function createContextSwitcherUI(contexts: string[], currentContext: stri
  * @param apps - Array of app objects with packageName and appName
  * @returns HTML string for app list
  */
-export function createAppListUI(apps: Array<{packageName: string; appName?: string}>): string {
+export function createAppListUI(apps: Array<{packageName: string; appName?: string}>, sessionId?: string): string {
+  const sessionField = sessionId === undefined ? '' : `, sessionId: ${escapeScriptValue(sessionId)}`;
   const appCards = apps
     .map(
       (app) => `
@@ -1428,9 +1430,10 @@ export function createAppListUI(apps: Array<{packageName: string; appName?: stri
       window.parent.postMessage({
         type: 'tool',
         payload: {
-          toolName: 'appium_activate_app',
+          toolName: 'appium_app_lifecycle',
           params: {
-            id: packageName
+            action: 'activate',
+            id: packageName${sessionField}
           }
         }
       }, '*');
@@ -1441,9 +1444,10 @@ export function createAppListUI(apps: Array<{packageName: string; appName?: stri
         window.parent.postMessage({
           type: 'tool',
           payload: {
-            toolName: 'appium_terminate_app',
+            toolName: 'appium_app_lifecycle',
             params: {
-              id: packageName
+              action: 'terminate',
+              id: packageName${sessionField}
             }
           }
         }, '*');
@@ -1455,9 +1459,10 @@ export function createAppListUI(apps: Array<{packageName: string; appName?: stri
         window.parent.postMessage({
           type: 'tool',
           payload: {
-            toolName: 'appium_uninstall_app',
+            toolName: 'appium_app_lifecycle',
             params: {
-              id: packageName
+              action: 'uninstall',
+              id: packageName${sessionField}
             }
           }
         }, '*');
@@ -1671,6 +1676,14 @@ function escapeHtml(value: unknown): string {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#039;');
+}
+
+/**
+ * Shows the line breaks of an element value as `\n`. The values keep their line breaks so that
+ * locators match the element, but HTML would render a line break like a space.
+ */
+function showLineBreaks(value: string): string {
+  return value.replace(/\n/g, '\\n');
 }
 
 function escapeScriptValue(value: unknown): string {

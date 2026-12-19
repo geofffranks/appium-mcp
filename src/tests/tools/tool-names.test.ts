@@ -3,6 +3,7 @@ import {describe, expect, jest, test} from '@jest/globals';
 const driverState = {deleted: false, interactions: 0};
 class MockDriver {
   async createSession() {return ['local-session', {}];}
+  async updateSettings(_settings: Record<string, unknown>) {}
   async getPageSource() {driverState.interactions += 1; return '<App/>';}
   async deleteSession() {driverState.deleted = true;}
 }

@@ -15,6 +15,7 @@ MCP Appium is an intelligent MCP (Model Context Protocol) server designed to emp
 - [Remote server security and trust model](#remote-server-security-and-trust-model)
 - [Available Tools](#-available-tools)
 - [Plugin API](#-plugin-api)
+  - [Experimental native UI interactions](#experimental-native-ui-interactions)
 - [Client Support](#-client-support)
 - [Usage Examples](#-usage-examples)
 - [Contributing](#-contributing)
@@ -39,7 +40,7 @@ Before you begin, ensure you have the following installed:
 ### System Requirements
 
 - **Node.js** (22.x from 22.23.4, 24.x from 24.22.1, or 26.12.1 and newer)
-- **npm** or **yarn**
+- **npm** (10 or newer) or **yarn**
 - **Java Development Kit (JDK)** (8 or higher)
 - **Android SDK** (for Android testing)
 - **Xcode** (for iOS testing on macOS)
@@ -48,6 +49,14 @@ MCP Appium supports two driver modes:
 
 - **Embedded local drivers**: when `appium_session_management` creates an `android` or `ios` session without `remoteServerUrl`, MCP Appium uses the bundled `appium-uiautomator2-driver` or `appium-xcuitest-driver` dependency directly. You still need the platform toolchains below, but you do not need to install a global Appium server or run `appium driver install uiautomator2` / `appium driver install xcuitest` for this mode.
 - **Remote WebDriver/Appium server**: when `remoteServerUrl` is provided to `action=create` or `action=attach`, MCP Appium uses the `webdriver` client to talk to that existing server. In this mode the remote server is responsible for its installed drivers, plugins, device access, and capability handling. Use this mode for `platform=general`; embedded local creation is available only for Android and iOS.
+
+### Upgrading embedded sessions to Appium 4
+
+The bundled drivers are UiAutomator2 9 and XCUITest 13. For both, specify W3C timeout values in milliseconds, for example `"timeouts": {"implicit": 5000}`. Appium MCP also accepts decimal integer strings for `implicit`, `pageLoad`, and `script` in embedded sessions. Appium 4 applies these timeouts during session creation. Remove `appium:eventTimings` from existing capability configurations.
+
+For embedded iOS sessions, remove `nativeWebTapTabBarVisibility`, `nativeWebTapSmartAppBannerVisibility`, and `safariTabBarPosition` from initial settings and `appium_driver_settings` updates. MCP skips these former no-ops. Remove `appium:safariSocketChunkSize` as well. `appium:safariWebInspectorMaxFrameLength` applies only to simulators.
+
+Plugins that call the embedded XCUITest driver through `ctx.session.getDriver()` can use `mobileLaunchApp(bundleId)` and `mobileTerminateApp(bundleId)` in place of the removed `launchApp()` and `closeApp()` methods. Remote sessions follow the capabilities and settings of their own server. See the [Appium 4 migration guide](https://appium.io/docs/en/latest/guides/migrating-3-to-4/) and [XCUITest 13 release notes](https://github.com/appium/appium-xcuitest-driver/releases/tag/v13.0.0).
 
 ### Mobile Testing Setup for embedded local drivers
 
@@ -659,6 +668,20 @@ Absolute paths and `file:` URLs are also accepted; absolute paths are recommende
 
 Plugins execute in the server process, so load only trusted files and packages and keep plugin logs on stderr when using stdio. A missing module or invalid plugin export stops startup with an error instead of silently omitting the plugin. The optional documentation plugin, when enabled, is registered before CLI plugins. The existing duplicate-name and lifecycle rules below apply.
 
+### Experimental native UI interactions
+
+To enable compact mode, run this command from a project with `appium-mcp` installed.
+
+```sh
+npx appium-mcp --plugin appium-mcp/experimental/agent-compact
+```
+
+On an active native iOS or Android session, the agent can inspect the screen,
+tap, enter text and scroll. Built-in Appium tools handle session setup, app launch
+and additional gestures. On a prepared device, `agent-focused` exposes 13 tools,
+including `appium_perform_actions` for custom multi-touch gestures.
+Custom MCP clients can [select tools per turn](docs/experimental-agent-ui.md#switch-tools-between-model-turns). Server hosts can [switch modes for all clients](docs/experimental-agent-ui.md#switch-the-server-catalog-at-runtime) without restarting or losing the driver session. [Mode comparison, tool examples and benchmark instructions](docs/experimental-agent-ui.md)
+
 ### Compose a server programmatically
 
 Use `appium-mcp/core` to compose the default Appium MCP server with custom business logic without maintaining a fork. Plugins can register MCP tools, prompts, resources, and resource templates, and can wrap tool execution with lifecycle hooks. Call hooks are tool-only: prompts, resources, and resource templates are registered with FastMCP but are not wrapped by `beforeCall` or `afterCall`.
@@ -725,6 +748,7 @@ For advanced integrations that need to configure logging explicitly, `configureS
 
 Plugin lifecycle:
 
+- `getInteractionInstructions()` can supply the UI interaction guidance sent to MCP clients. The server uses the first registered plugin that provides this hook and appends any caller-supplied `additionalInstructions`.
 - `register(registry, core)`: called during server construction. Register custom tools, prompts, resources, and resource templates here.
 - `initialize(ctx)`: called lazily on the first MCP client connection. Use it for async setup such as artifact storage or internal service clients.
 - `beforeCall(ctx)`: called before a registered MCP tool executes. Return a `ToolCallResult` to short-circuit the tool. This hook only applies to tools, not prompts, resources, or resource templates.

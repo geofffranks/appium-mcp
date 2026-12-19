@@ -1,6 +1,6 @@
 {
   "name": "appium-mcp",
-  "version": "2.1.4",
+  "version": "3.2.0",
   "description": "Intelligent MCP server providing AI assistants with powerful tools and resources for Appium mobile automation",
   "bugs": {
     "url": "https://github.com/appium/appium-mcp/issues"
@@ -22,6 +22,8 @@
     "!dist/tests",
     "CHANGELOG.md",
     "README.md",
+    "docs/experimental-agent-ui.md",
+    "docs/experimental-agent-results.md",
     "LICENSE",
     "server.json"
   ],
@@ -37,7 +39,42 @@
       "types": "./dist/core.d.ts",
       "import": "./dist/core.js"
     },
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./experimental/agent-ui": {
+      "types": "./dist/experimental/agent-ui.d.ts",
+      "import": "./dist/experimental/agent-ui.js",
+      "default": "./dist/experimental/agent-ui.js"
+    },
+    "./experimental/agent-batch": {
+      "types": "./dist/experimental/agent-batch.d.ts",
+      "import": "./dist/experimental/agent-batch.js",
+      "default": "./dist/experimental/agent-batch.js"
+    },
+    "./experimental/agent-actions": {
+      "types": "./dist/experimental/agent-actions.d.ts",
+      "import": "./dist/experimental/agent-actions.js",
+      "default": "./dist/experimental/agent-actions.js"
+    },
+    "./experimental/agent-compact": {
+      "types": "./dist/experimental/agent-compact.d.ts",
+      "import": "./dist/experimental/agent-compact.js",
+      "default": "./dist/experimental/agent-compact.js"
+    },
+    "./experimental/agent-server": {
+      "types": "./dist/experimental/agent-server.d.ts",
+      "import": "./dist/experimental/agent-server.js",
+      "default": "./dist/experimental/agent-server.js"
+    },
+    "./experimental/agent-tools": {
+      "types": "./dist/experimental/agent-tools.d.ts",
+      "import": "./dist/experimental/agent-tools.js",
+      "default": "./dist/experimental/agent-tools.js"
+    },
+    "./experimental/agent-focused": {
+      "types": "./dist/experimental/agent-focused.d.ts",
+      "import": "./dist/experimental/agent-focused.js",
+      "default": "./dist/experimental/agent-focused.js"
+    }
   },
   "scripts": {
     "build": "rimraf dist tsconfig.tsbuildinfo && tsc -b && chmod +x dist/index.js",
@@ -70,28 +107,28 @@
     "version": "npm run sync-version"
   },
   "dependencies": {
-    "@appium/coresim": "^1.14.0",
-    "@appium/support": "^7.2.6",
+    "@appium/coresim": "^2.1.0",
+    "@appium/support": "^8.0.0",
     "@modelcontextprotocol/sdk": "^1.22.0",
     "@wdio/logger": "^10.2.0",
     "@xmldom/xmldom": "^0.9.8",
-    "appium-adb": "^16.0.0",
+    "appium-adb": "^17.0.4",
     "appium-ios-device": "^3.1.24",
-    "appium-uiautomator2-driver": "^8.0.0",
-    "appium-xcuitest-driver": "^12.18.2",
+    "appium-uiautomator2-driver": "^9.3.0",
+    "appium-xcuitest-driver": "^13.5.0",
     "fastmcp": "^4.22.4",
     "ios-mobileprovision-finder": "^1.2.1",
     "lru-cache": "^11.5.0",
-    "teen_process": "^4.2.1",
+    "teen_process": "^5.0.2",
     "webdriver": "^10.2.0",
-    "xpath": "^0.0.35",
+    "xpath": "^0.1.0",
     "zod": "^4.3.6"
   },
   "devDependencies": {
     "@appium/oxc-config": "^1.1.0",
     "@appium/semantic-release-config": "^1.1.0",
     "@appium/tsconfig": "^1.2.0",
-    "@appium/types": "^1.2.0",
+    "@appium/types": "^2.0.0",
     "@jest/globals": "^30.2.0",
     "@types/jest": "^30.0.0",
     "@types/node": "^26.0.0",
@@ -113,10 +150,11 @@
   },
   "optionalDependencies": {
     "@opentelemetry/api": "^1.9.1",
-    "@opentelemetry/exporter-trace-otlp-grpc": "^0.301.2",
-    "@opentelemetry/exporter-trace-otlp-http": "^0.301.2",
-    "@opentelemetry/sdk-node": "^0.301.2",
-    "applesign": "^7.1.0"
+    "@opentelemetry/exporter-trace-otlp-grpc": "^0.302.0",
+    "@opentelemetry/exporter-trace-otlp-http": "^0.302.0",
+    "@opentelemetry/sdk-node": "^0.302.0",
+    "applesign": "^7.1.0",
+    "sharp": "^0.35.5"
   },
   "overrides": {
     "@puppeteer/browsers": "^3.2.1",
@@ -132,7 +170,8 @@
     ]
   },
   "engines": {
-    "node": ">=22.23.4 <23 || >=24.22.1 <25 || >=26.12.1"
+    "node": ">=22.23.4 <23 || >=24.22.1 <25 || >=26.12.1",
+    "npm": ">=10"
   },
   "mcpName": "io.github.appium/appium-mcp"
 }
