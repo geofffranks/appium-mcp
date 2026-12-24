@@ -1,20 +1,34 @@
 # Appium MCP behavioral evals
 
-`npm test` runs deterministic Jest implementation/unit/contract tests.
-`npm run eval:mcp` runs three model-dependent behavioral evals with the normal
-`mcp-eval` controlled agent. It is separate from Jest and required CI.
+## Choose a check
+
+| Goal | Start here | Requirements |
+| --- | --- | --- |
+| Check implementation and response contracts | `npm test` | Node.js dependencies |
+| Validate the evaluation harness | [Credential-free validation](#credential-free-validation) | Built server and Python dependencies from the setup below |
+| Run three model-driven scenarios using an API provider | [Install and run](#install-and-run) | Python environment, model name and provider credentials |
+| Run the same scenarios using ChatGPT login | [Codex CLI](#codex-with-chatgpt-login) | Built server, Python 3 and authenticated Codex CLI |
+| Exercise native UI workflows | [Travel preferences](#five-provider-travel-preferences-evaluation) or [real apps](mobile-workflows/REAL_APPS.md) | Dedicated simulator or emulator and the selected providers |
+
+The model-driven runs are optional and separate from the required CI checks.
+For deterministic snapshot and action benchmarks, see the [agent benchmark commands](../docs/experimental-agent-ui.md#reproduce-the-benchmarks).
 
 ## Install and run
 
-From the repository root (use a [supported Node.js version](../README.md#-prerequisites) and preferably Python 3.12):
+From the repository root (use a [supported Node.js version](../docs/getting-started.md#prerequisites) and preferably Python 3.12):
 
 ```sh
-npm ci
+npm install
 npm run build
 python -m venv evals/.venv
 source evals/.venv/bin/activate
 python -m pip install -r evals/requirements.txt
+```
 
+For the smoke test, continue with [credential-free validation](#credential-free-validation).
+For a model run, configure the provider in this shell.
+
+```sh
 export EVAL_PROVIDER=openai
 export EVAL_MODEL=YOUR_MODEL_NAME
 export OPENAI_API_KEY=YOUR_API_KEY
@@ -86,7 +100,7 @@ export EVAL_SERVER_ARGS='["/absolute/path/to/custom-fixture-server.mjs"]'
 
 A replacement server must honor `APPIUM_EVAL_STATE=selected|native` or otherwise
 establish the same preconditions before accepting requests. Pointing at an
-unprepared `dist/index.js` does not seed a selected device or active session.
+unprepared `packages/appium-mcp/dist/index.js` does not seed a selected device or active session.
 Additional server configuration can be set in `appium_mcp_eval/configuration.py`.
 Runs are sequential; do not add pytest-xdist with this shared settings fixture.
 
@@ -119,7 +133,7 @@ For local evaluation of **Codex's** tool use, run the same three scenarios with
 Codex CLI instead of the mcp-eval agent:
 
 ```sh
-codex login
+codex login  # Skip if already signed in with ChatGPT
 npm run build
 npm run eval:codex
 ```
@@ -179,7 +193,7 @@ selected emulator and uses the account's model quota. The runner defaults to
 two fresh attempts per task per arm (12 total). Each turn has a 180-second cap.
 
 ```sh
-npm ci
+npm install
 npm run build
 # In another terminal, use an unused even port and a local API 36 AVD name.
 emulator -avd YOUR_API_36_AVD -port 5582 -read-only -no-window -no-audio -no-snapshot
@@ -234,7 +248,7 @@ Use a booted iOS simulator, Xcode, the project Node dependencies and an
 authenticated Codex CLI. Build the project, then install the fixture:
 
 ```sh
-npm ci
+npm install
 npm run build
 export UDID='<booted iOS simulator UDID>'
 bash evals/ios-agent-ab/install.sh "$UDID"
@@ -395,6 +409,100 @@ scroll/pin observations captured during the #658 simulator and emulator runs.
 It verifies that every full/diff decision reconstructs identical rows, then
 counts the serialized observation texts with o200k_base. These are separate
 measurements from the input and output tokens reported for whole Codex turns.
+
+### Five-provider real app evaluation
+
+See [Joplin and Immich setup](mobile-workflows/REAL_APPS.md) and [local results](mobile-workflows/results/real-apps/README.md).
+
+### Five-provider Travel preferences evaluation
+
+[Local results and limitations](mobile-workflows/results/five-providers/README.md) ·
+[Environment](mobile-workflows/results/five-providers/environment.json)
+
+Build the checkout with `npm install && npm run build`. Use `codex login status`
+to check ChatGPT access. Install the workflows fixtures once as above on a
+dedicated disposable emulator and simulator. Set `SERIAL` and `UDID` to their
+identifiers. Never point the harness at a shared device. The runner checks
+device type and boot status but cannot establish ownership. Choose free ports.
+
+```sh
+tools_dir=$(mktemp -d)
+npm install --prefix "$tools_dir/ad" --save-exact agent-device@0.22.7
+npm install --prefix "$tools_dir/ar" --save-exact @swmansion/argent@0.39.0
+sh evals/mobile-workflows/download-wda.sh "$tools_dir/wda"
+WDA_APP="$tools_dir/wda/WebDriverAgentRunner-Runner.app"
+python3 evals/mobile-workflows/benchmark.py --platform android --serial "$SERIAL" --port 19341 \
+  --agent-device "$tools_dir/ad/node_modules/.bin/agent-device" --argent "$tools_dir/ar/node_modules/.bin/argent" \
+  --repeats 1 --output test-reports/a1
+python3 evals/mobile-workflows/benchmark.py --platform ios --serial "$UDID" --port 19342 \
+  --wda-app "$WDA_APP" --wda-port 19343 --agent-device "$tools_dir/ad/node_modules/.bin/agent-device" \
+  --argent "$tools_dir/ar/node_modules/.bin/argent" --repeats 1 --output test-reports/i1
+python3 evals/mobile-workflows/provider_report.py test-reports/a1 test-reports/i1 --output test-reports/export
+```
+
+On Apple silicon the primary path downloads the official simulator runner
+from the Appium WebDriverAgent v16.15.3 release, verifies the published
+SHA-256, and extracts it. Its status endpoint reports 16.15.2. Pass the
+extracted .app to either benchmark. After the first Appium arm boots,
+the host installs the runner once on the specified disposable simulator.
+The driver launches it with usePreinstalledWDA on each session. The
+one-time install is recorded as wda_install_seconds outside startup_seconds.
+The download and extraction are offline preparation for the timing study.
+Use free dedicated WDA, MCP and MJPEG ports (set MJPEG_SERVER_PORT).
+
+To compare the original xcodebuild route, replace `--wda-app "$WDA_APP"`
+with `--wda-build "$tools_dir/local"` after this preparation step.
+
+```sh
+xcodebuild -project node_modules/appium-xcuitest-driver/node_modules/appium-webdriveragent/WebDriverAgent.xcodeproj \
+  -scheme WebDriverAgentRunner -destination "id=$UDID" -derivedDataPath "$tools_dir/local" build-for-testing
+```
+
+The npm locks in the results directory record the exact transitive resolutions.
+To replay them, copy each lock as `package-lock.json` into its own empty
+directory, use its `packages[""]` object as `package.json` and run `npm ci`
+there. Use the resulting two executables above. Keep raw event and driver logs
+local. Inspect discovered definitions before sharing exports from new versions.
+
+The default is two rounds. Each task rotates the first provider, then the
+second round reverses each order. The example runs a single round of six tasks
+on each platform. The first five orders balance every position once. The sixth
+repeats the first order. Use repeated `--task` options for a subset. The
+device queues may overlap, with one active attempt per device.
+
+- **Provider setup** (`startup_seconds`) starts before fresh server launch
+  and ends after an independent MCP client retrieves every page of tools.
+  It includes WDA startup and driver creation for iOS Appium, driver creation
+  for Android Appium and session open for agent-device. Argent uses on-demand
+  device access. Host binaries, daemons, OS caches and device boot may be warm.
+  This is a process cold start, not a first install or a cold app task.
+- **Prepared turn** (`seconds`) runs from fresh ephemeral Codex launch through
+  exit, including client discovery, inference, lazy device work, retries,
+  verification by the model and final answer. Only this clock has the 150 s
+  budget. Building, installing, fixture relaunch and reset checks, host scoring
+  and teardown are outside both clocks. Each attempt uses the same installed
+  binary on its platform. The fixture initializes on launch. Android also
+  checks the resumed activity. iOS requires a newly written state file.
+- **Access** uses the same prompt for every provider, including platform,
+  device ID, app ID and the original task text. There are no provider-specific
+  hints or installed agent skills. Server instructions and tool schemas are
+  retained. The shared Codex server alias is `appium` for historical scoring.
+  The two external servers run their official `mcp` stdio commands through
+  the existing HTTP relay. It binds agent-device to its prepared session.
+  The host uses CLI open/close only for setup and cleanup. The relay and Appium
+  guard reject out-of-scope operations including arbitrary files, shell,
+  other sessions and non-UI tools, even if discoverable. Codex runs in an
+  empty directory with shell, unified execution and plugins disabled.
+- **Scoring** requires one clean completed turn, successful process exit,
+  at least one in-scope server call and exact equality of the entire saved
+  dictionary. Failed actions can be corrected within a turn. The oracle
+  checks final state including recorded cancellation and scrolling. It cannot
+  detect every transient side effect. A startup failure stops the queue
+  before scoring. Check attempt counts before interpreting partial runs.
+  Tokens include cached input. Result bytes count compact UTF-8 JSON in
+  completed MCP results, including any images. Driver proxy metrics apply
+  only to Appium. The exporter checks state and catalog hashes and requires
+  all five arms for each included block.
 
 ### Same-flow comparison across three MCP providers
 

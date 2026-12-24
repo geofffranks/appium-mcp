@@ -23,7 +23,7 @@ rtk npm run lint && rtk npm test && rtk npm run build
 node scripts/trial-stdio.mjs
 ```
 
-The smoke test launches the absolute `dist/index.js` with `process.execPath` and uses a mock loopback WebDriver. It uses no simulator and does not contact the installed Appium MCP. Pass the absolute Lappie trial worktree path as the first argument to also check Lappie's normalization of the stdio list replies.
+The smoke test launches the absolute `packages/appium-mcp/dist/index.js` with `process.execPath` and uses a mock loopback WebDriver. It uses no simulator and does not contact the installed Appium MCP. Pass the absolute Lappie trial worktree path as the first argument to also check Lappie's normalization of the stdio list replies.
 
 For a live scenario, independently confirm the exact iOS simulator UDID is authorized and not serving other work. The trial process cannot see the installed server's in-memory sessions. Follow the Lappie runbook for dev client and app readiness. For injected `callTool` use the same SDK stdio client as the smoke test, launching the built artifact under the same absolute Node path, with a separate `HOME` for WDA cache and without `APPIUM_MCP_PERSIST_REMOTE_SESSIONS_PATH`. Pass results through Lappie's `checkResult` from `mobile/acceptance/pilot/managedWorkflow.mjs` to normalize structured and text results. Use the injected client for the whole scenario. For a CLI scenario instead, use a separate loopback Ratatoskr instance with just this stdio command and only the `appium` upstream. Point `PILOT_MCP_URL` (and `PILOT_MCP_HOST` if required) at that endpoint. Verify its executable, Node path, and endpoint before touching the simulator; do not reconnect or edit the installed gateway. Record the transport used for each scenario.
 
