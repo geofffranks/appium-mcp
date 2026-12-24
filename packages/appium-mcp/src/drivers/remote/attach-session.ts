@@ -1,28 +1,23 @@
-import type {Client} from 'webdriver';
-
 import type {SessionCapabilities} from '../../session/types.js';
 import {attachToRemoteSession, getPortFromUrl, validateRemoteServerUrl} from '../../utils/url.js';
 
-/**
- * Normalize capability payloads returned by Appium/WebdriverIO into a flat
- * capability record.
- *
- * @param value - Raw response payload from session capability APIs.
- * @returns A capability record when one can be derived, otherwise `undefined`.
- */
+function isCapabilityRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value) && Object.keys(value).length > 0;
+}
+
 function readCapabilities(value: unknown): SessionCapabilities | undefined {
-  if (!value || typeof value !== 'object') {
+  if (!isCapabilityRecord(value)) {
     return undefined;
   }
 
-  const record = value as Record<string, unknown>;
-  const nested = record.capabilities ?? record.caps;
-
-  if (nested && typeof nested === 'object' && !Array.isArray(nested)) {
-    return nested as SessionCapabilities;
+  // A malformed wrapper must trigger fallback, not be treated as flat capabilities.
+  for (const key of ['capabilities', 'caps']) {
+    if (Object.hasOwn(value, key)) {
+      const nested = value[key];
+      return isCapabilityRecord(nested) ? nested : undefined;
+    }
   }
-
-  return record as SessionCapabilities;
+  return value;
 }
 
 const METADATA_FIELDS = [
@@ -31,48 +26,11 @@ const METADATA_FIELDS = [
   ['deviceName', 'appium:deviceName', 'appium:deviceName'],
 ] as const;
 
-export interface AttachRequest {
-  remoteServerUrl: string;
-  sessionId: string;
-  capabilities?: Record<string, any>;
-}
-
-export async function connectToSession(args: AttachRequest) {
-  validateRemoteServerUrl(args.remoteServerUrl, process.env.REMOTE_SERVER_URL_ALLOW_REGEX);
-
-  // Fetch capabilities from the server BEFORE creating the WebDriver client.
-  // This ensures WebDriver.attachToSession receives platformName so that
-  // sessionEnvironmentDetector configures isMobile / isAndroid / isIOS
-  // correctly. Caller-provided capabilities take the lowest priority; the W3C
-  // Appium extension endpoint wins.
-  const [sessionCapabilities, deprecatedSessionCapabilities] = await Promise.all([
-    fetchCapabilitiesFromServer(args.remoteServerUrl, args.sessionId, 'appium/session_capabilities'),
-    fetchCapabilitiesFromServer(args.remoteServerUrl, args.sessionId),
-  ]);
-
-  if (sessionCapabilities === undefined && deprecatedSessionCapabilities === undefined) {
-    return null;
-  }
-  const sources = [sessionCapabilities, deprecatedSessionCapabilities, args.capabilities];
-  const capabilities: SessionCapabilities = Object.assign(
-    {},
-    args.capabilities ?? {},
-    deprecatedSessionCapabilities ?? {},
-    sessionCapabilities ?? {},
-  );
-
-  const client: Client = await attachToRemoteSession({
-    remoteServerUrl: args.remoteServerUrl,
-    sessionId: args.sessionId,
-    capabilities,
-  });
-
-  // Normalize metadata fields into their canonical prefixed forms for
-  // local session tracking.
+function mergeCapabilities(server: SessionCapabilities, defaults?: SessionCapabilities): SessionCapabilities {
+  const capabilities = {...defaults, ...server};
+  // Resolve aliases by source so a caller's prefixed key cannot override a plain server key.
   for (const [plainKey, prefixedKey, targetKey] of METADATA_FIELDS) {
-    const source = sources.find(
-      (candidate) => candidate?.[plainKey] !== undefined || candidate?.[prefixedKey] !== undefined,
-    );
+    const source = server[plainKey] !== undefined || server[prefixedKey] !== undefined ? server : defaults;
     const value = source?.[plainKey] ?? source?.[prefixedKey];
     delete capabilities[plainKey];
     delete capabilities[prefixedKey];
@@ -81,21 +39,31 @@ export async function connectToSession(args: AttachRequest) {
     }
   }
 
+  return capabilities;
+}
+
+export interface AttachRequest {
+  remoteServerUrl: string;
+  sessionId: string;
+  capabilities?: SessionCapabilities;
+}
+
+export async function connectToSession({remoteServerUrl, sessionId, capabilities: defaults}: AttachRequest) {
+  validateRemoteServerUrl(remoteServerUrl, process.env.REMOTE_SERVER_URL_ALLOW_REGEX);
+
+  const server =
+    (await fetchCapabilitiesFromServer(remoteServerUrl, sessionId, 'appium/capabilities')) ??
+    (await fetchCapabilitiesFromServer(remoteServerUrl, sessionId));
+  if (!server) {
+    return null;
+  }
+
+  // WebDriver detects the platform once, during attachment.
+  const capabilities = mergeCapabilities(server, defaults);
+  const client = await attachToRemoteSession({remoteServerUrl, sessionId, capabilities});
   return {client, capabilities};
 }
 
-/**
- * Fetch session capabilities from the Appium server via a plain HTTP request.
- *
- * Making this request before WebDriver.attachToSession avoids the ordering
- * problem where the client is created before platformName is known.
- *
- * @param remoteServerUrl - Base URL of the Appium server.
- * @param sessionId - ID of the existing session to query.
- * @param endpoint - Optional sub-path after `/session/{id}/`.
- * @returns Parsed capabilities, or `undefined` when the request fails or the
- *   endpoint is not supported by the server.
- */
 async function fetchCapabilitiesFromServer(
   remoteServerUrl: string,
   sessionId: string,
