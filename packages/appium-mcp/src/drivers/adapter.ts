@@ -32,7 +32,9 @@ export async function deleteDriverSession(driver: DriverInstance): Promise<void>
   if (isRemoteDriverSession(driver)) {
     // Both a successful DELETE and an explicit invalid session id mean it is gone.
     await sessionCommandSucceeded(() => driver.deleteSession());
-  } else {
+  } else if (driver.sessionId !== null) {
+    // Embedded drivers clear their own sessionId on expiry. Skip the DELETE
+    // instead of deleting whatever session the driver tracks now.
     await driver.deleteSession();
   }
 }

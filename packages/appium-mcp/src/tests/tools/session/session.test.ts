@@ -95,7 +95,6 @@ jest.unstable_mockModule('../../../session-store', () => ({
   getSessionInfo: jest.fn(),
   getDriver: jest.fn(),
   getSessionOwnership: jest.fn(),
-  getSessionInfo: jest.fn(),
   getSessionId: jest.fn(),
   listSessions: jest.fn(),
   detachSession: jest.fn(),

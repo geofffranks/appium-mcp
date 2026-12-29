@@ -1,4 +1,5 @@
-import {identifyDriver, isRemoteDriverSession, isXCUITestDriverSession, registerPlatform} from '../drivers/identity.js';
+import {deleteDriverSession} from '../drivers/adapter.js';
+import {identifyDriver, isXCUITestDriverSession, registerPlatform} from '../drivers/identity.js';
 import {log} from '../logger.js';
 import {removePersistedSession, writePersistedSession} from '../persistence.js';
 import {clearActiveSession, getSessionId, getSessionInfo, ownedSessions, putSession, removeSession} from './store.js';
@@ -93,12 +94,6 @@ export function detachSession(sessionId?: string): Promise<void> {
   return removePersistedSession(id);
 }
 
-// WebDriver maps the W3C response error code to Error.name for session-bound
-// DELETE requests. Embedded drivers clear their own sessionId, including on expiry.
-function isEndedRemoteSession(error: unknown): boolean {
-  return error instanceof Error && error.name === 'invalid session id';
-}
-
 export async function safeDeleteSession(sessionId?: string): Promise<boolean> {
   const id = sessionId ?? getSessionId();
 
@@ -123,19 +118,7 @@ export async function safeDeleteSession(sessionId?: string): Promise<boolean> {
 
   try {
     log.info(`Deleting session ${id}`);
-    const remote = !!session.remoteServerUrl || isRemoteDriverSession(session.driver);
-    if (remote || session.driver.sessionId !== null) {
-      try {
-        await session.driver.deleteSession();
-      } catch (error) {
-        // A named WebDriver invalid-session error confirms that this remote
-        // session ended. Other errors leave the session registered because the
-        // DELETE outcome is uncertain.
-        if (!(remote && session.driver.sessionId === id && isEndedRemoteSession(error))) {
-          throw error;
-        }
-      }
-    }
+    await deleteDriverSession(session.driver);
 
     // Attach may have replaced this entry while deletion was pending.
     if (removeSession(session)) {
