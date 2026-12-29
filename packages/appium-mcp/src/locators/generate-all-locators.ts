@@ -7,7 +7,7 @@ import {log} from '../logger.js';
 import {shouldIncludeElement} from './element-filter.js';
 import type {FilterOptions} from './element-filter.js';
 import {createBatchSelector, getSuggestedLocators} from './locator-generation.js';
-import {domToJSON, xmlToDOM} from './source-parsing.js';
+import {domToJSON, htmlToDOM, xmlToDOM} from './source-parsing.js';
 import type {JSONElement} from './source-parsing.js';
 import type {DriverName} from './types.js';
 
@@ -30,19 +30,19 @@ export interface ElementWithLocators {
 /**
  * Main function to generate locators for all elements from sourceXML
  *
- * @param sourceXML - The XML page source to process
+ * @param sourceXML - Native XML, web HTML or a browser element tree
  * @param isNative - Whether this is a native context
  * @param automationName - The automation driver name (uiautomator2, xcuitest, etc.)
  * @param filters - Optional filters to apply when selecting elements
  * @returns Array of elements with their generated locators
  */
 export function generateAllElementLocators(
-  sourceXML: string,
+  sourceXML: string | XMLDocument,
   isNative: boolean = true,
   automationName: DriverName,
   filters: LocatorGenerationOptions = {},
 ): ElementWithLocators[] {
-  const sourceDoc = xmlToDOM(sourceXML);
+  const sourceDoc = typeof sourceXML !== 'string' ? sourceXML : isNative ? xmlToDOM(sourceXML) : htmlToDOM(sourceXML);
   const sourceJSON = domToJSON(sourceDoc);
   const results: ElementWithLocators[] = [];
 

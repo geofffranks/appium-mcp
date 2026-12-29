@@ -17,8 +17,8 @@ const CREATE_SESSION_DESCRIPTION = [
   'For local iOS: select_device with {"platform":"ios","iosDeviceType":"simulator"}; keep the existing user device-choice flow, then pass its chosen ID as udid to prepare_ios_simulator. When preparation returns capabilitiesHint, serialize the complete object as capabilities for create. The capability key appium:udid belongs inside capabilities, not as a top-level argument.',
   'DEFAULT MODE (no remoteServerUrl): use unless the user explicitly provides a server URL.',
   '- Drivers run embedded inside this MCP server; no separate Appium process is needed.',
-  '- Use select_device tool FIRST to discover devices. Ask for platform/device if unknown; do not assume a platform.',
-  '- For iOS simulators, run prepare_ios_simulator before creating the session.',
+  '- Use select_device tool FIRST if available. Otherwise provide explicit capabilities for a prepared device. Ask for platform/device if unknown.',
+  '- For iOS/tvOS simulators, run prepare_ios_simulator if available unless using an external WDA.',
   '- Call appium_session_management action=create with the selected platform and any returned capabilitiesHint serialized as capabilities.',
   '- Do NOT pass remoteServerUrl for local/embedded mode. NEVER invent a localhost URL.',
   'REMOTE SERVER MODE (only when user explicitly provides a URL):',
@@ -45,7 +45,7 @@ const schema = z.object({
     .enum(DRIVER_MODE_PLATFORMS)
     .optional()
     .describe(
-      'Required for create. For local sessions, match the platform selected via select_device. ' +
+      'Required for create. For local sessions, match the prepared or selected device. ' +
         'For remote sessions, infer from the request; general supports non-Android/iOS drivers (Windows, macOS, custom) and requires remoteServerUrl.',
     ),
   capabilities: z

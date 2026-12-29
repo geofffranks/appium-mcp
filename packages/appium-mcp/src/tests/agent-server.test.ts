@@ -8,7 +8,10 @@ import type {AgentServer} from '../experimental/agent-server.js';
 
 jest.unstable_mockModule('../resources/index.js', () => ({default: () => {}}));
 jest.unstable_mockModule('../tools/index.js', () => ({
-  default: (server: FastMCP) => server.addTool({name: 'appium_alert', description: 'Alert', execute: async () => 'ok'}),
+  default: (server: FastMCP) => {
+    server.addTool({name: 'appium_alert', description: 'Alert', execute: async () => 'ok'});
+    server.addTool({name: 'appium_session_management', description: 'Sessions', execute: async () => 'ok'});
+  },
 }));
 const {createAgentServer} = await import('../experimental/agent-server.js');
 
@@ -85,10 +88,15 @@ test('a blocked selection leaves the previous catalog intact for new connections
 test('a late client sees the live catalog and an invalid mode cannot expand it', async () => {
   const server = await createAgentServer({mode: 'focused'});
   server.setMode('refs');
-  expect(() => server.setMode('unknown' as never)).toThrow('Unknown agent mode');
+  expect(() => server.setMode('interaction' as never)).toThrow('Unknown agent mode');
   const {client, names} = await connect(server);
   try {
-    expect((await names()).sort()).toEqual(['appium_agent_actions', 'appium_agent_scroll', 'appium_agent_snapshot']);
+    expect((await names()).sort()).toEqual([
+      'appium_agent_actions',
+      'appium_agent_scroll',
+      'appium_agent_snapshot',
+      'appium_session_management',
+    ]);
   } finally {
     await client.close();
   }
@@ -135,8 +143,8 @@ test('switching between identical selections after policy filtering sends no not
   const server = await createAgentServer({policy: {allowTools: [/^appium_alert$/]}});
   const {client, names, changed} = await connect(server);
   try {
-    server.setMode('interaction');
     server.setMode('focused');
+    server.setMode('off');
     expect(await names()).toEqual(['appium_alert']);
     expect(changed).not.toHaveBeenCalled();
   } finally {

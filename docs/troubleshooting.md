@@ -9,8 +9,8 @@ Reload the client and request `tools/list`. With the default catalog, try
 
 ## A tool is missing
 
-- **Device discovery:** `select_device` requires Standard or Compact among the recommended modes. For [remote sessions](remote.md), skip discovery.
-- **Session management:** in Refs, the host opens and closes sessions. Use [Focused](experimental-agent-ui.md#choose-a-mode) to let the agent manage them.
+- **Device discovery:** `select_device` is available in Standard, Trace and the [host’s `off` mode](agent-host.md#runtime-modes). For [remote sessions](remote.md), skip discovery.
+- **Session management:** Refs, Auto and Focused include `appium_session_management`. If it is missing, check the [host policy and client selection](agent-host.md#runtime-modes).
 - **Vision:** check [required variables](vision.md) and [provider errors](AI_VISION_E2E_GUIDE_EN.md#7-common-error-troubleshooting).
 - **Plugin loading:** install the package in the [working directory used by the server](plugins.md#load-plugins-from-the-command-line).
 
@@ -26,7 +26,7 @@ device listing only confirms that ADB can see the device.
 
 ## iOS preparation fails
 
-- [Simulator](ios-simulator.md): check the selected UDID and installed runtime. Inspect `boot`, `wda_download` and `wda_install` for the first failed step.
+- For a [simulator](ios-simulator.md), check the selected UDID, installed runtime, `boot` and `wda_download`. A skipped `wda_install` is expected. For installation or launch failures, inspect the XCUITest logs from session creation. Verify that the driver can read `appium:prebuiltWDAPath` and that no external `appium:webDriverAgentUrl` is set in the capabilities or `CAPABILITIES_CONFIG`.
 - [Physical device](ios-device.md): check pairing, Developer Mode and the signing profile for the selected UDID.
 
 Wait for `ready: true`. Serialize the entire `capabilitiesHint` object once before passing it as `capabilities`.

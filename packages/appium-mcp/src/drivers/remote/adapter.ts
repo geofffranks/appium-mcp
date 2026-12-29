@@ -1,21 +1,86 @@
+import {plist} from '@appium/support';
 import type {Element as AppiumElement} from '@appium/types';
 import type {Client} from 'webdriver';
+import {z} from 'zod';
 
-import {androidApps, iosApps} from '../apps.js';
+import {androidApps, iosApps, iosSimulatorApps} from '../apps.js';
 import {getPlatformName, PLATFORM} from '../identity.js';
 import type {DriverAdapter} from '../types.js';
-import {checked} from './errors.js';
+import {checked, retryRead} from './errors.js';
+
+function checkedRead<T>(operation: () => Promise<T>): Promise<T> {
+  return checked(retryRead(operation));
+}
 
 function contextId(context: string | {id: string}): string {
   return typeof context === 'string' ? context : context.id;
 }
 
+const simulatorAppList = z.record(
+  z.string(),
+  z.object({
+    ApplicationType: z.string(),
+    CFBundleDisplayName: z.string().optional(),
+    CFBundleName: z.string().optional(),
+    name: z.string().optional(),
+  }),
+);
+
+function parseSimulatorApps(result: {stdout?: unknown; code?: unknown}) {
+  if (typeof result?.stdout !== 'string' || (result.code != null && result.code !== 0 && result.code !== '0')) {
+    throw new Error('Could not retrieve the simulator app list');
+  }
+  // The OpenStep reader does not decode simctl's \Uhhhh escapes. Preserve
+  // literal backslashes and keep decoded quotes and backslashes inside strings.
+  const source = result.stdout.replace(/\\\\|\\U([\da-fA-F]{4})/g, (token, hex) => {
+    if (!hex) {
+      return token;
+    }
+    const char = String.fromCharCode(Number.parseInt(hex, 16));
+    return char === '"' || char === '\\' ? '\\' + char : char;
+  });
+  const parsed = simulatorAppList.safeParse(plist.parsePlist(source));
+  if (!parsed.success) {
+    throw new Error('Invalid simulator app list');
+  }
+  return parsed.data;
+}
+
 export function remoteAdapter(client: Client): DriverAdapter {
   const execute: DriverAdapter['execute'] = (cmd, params) => checked(client.executeScript(cmd, [params]));
+  // Each adapter belongs to one client. Share concurrent probes and retry failures.
+  let simulator: Promise<boolean> | undefined;
+  async function probeSimulator(): Promise<boolean> {
+    const info = await execute('mobile: deviceInfo', {});
+    if (typeof info?.isSimulator !== 'boolean') {
+      throw new Error('mobile: deviceInfo did not return a boolean isSimulator');
+    }
+    return info.isSimulator;
+  }
+
+  async function isSimulator() {
+    if (getPlatformName(client) !== PLATFORM.ios) {
+      return false;
+    }
+    const pending = (simulator ??= probeSimulator());
+    try {
+      return await pending;
+    } catch (error) {
+      if (simulator === pending) {
+        simulator = undefined;
+      }
+      throw error;
+    }
+  }
+
   return {
     kind: 'remote',
+    executeWebScript:
+      typeof client.executeScript === 'function' ? (script) => checked(client.executeScript(script, [])) : undefined,
+    getWindowHandle: () => checkedRead(() => client.getWindowHandle()),
+    getAppiumExtensions: () => checkedRead(() => client.getAppiumExtensions()),
     getCapabilities: () => client.capabilities,
-    isSimulator: () => false,
+    isSimulator,
     async installApp(path) {
       await execute('mobile: installApp', getPlatformName(client) === PLATFORM.android ? {appPath: path} : {app: path});
     },
@@ -32,6 +97,10 @@ export function remoteAdapter(client: Client): DriverAdapter {
         return androidApps(await execute('mobile: listApps', {}));
       }
       if (platform === PLATFORM.ios) {
+        if (await isSimulator()) {
+          const result = await execute('mobile: simctl', {command: 'listapps', timeout: 5000});
+          return iosSimulatorApps(parseSimulatorApps(result), applicationType);
+        }
         return iosApps((await execute('mobile: listApps', {applicationType})) || {});
       }
       throw new Error(`listApps is not implemented for platform: ${platform}`);
@@ -62,13 +131,13 @@ export function remoteAdapter(client: Client): DriverAdapter {
 
     execute,
     queryAppState: async (appId) => Number(await execute('mobile: queryAppState', {appId, bundleId: appId})),
-    getSessionDriverSettings: () => client.getSettings(),
+    getSessionDriverSettings: () => retryRead(() => client.getSettings()),
     updateSessionDriverSettings: async (settings) => {
       await checked(client.updateSettings(settings));
     },
     activateApp: (id) => checked(client.activateApp(id)),
-    getCurrentContext: async () => contextId(await checked(client.getAppiumContext())),
-    getContexts: async () => (await checked(client.getAppiumContexts())).map(contextId),
+    getCurrentContext: async () => contextId(await checkedRead(() => client.getAppiumContext())),
+    getContexts: async () => (await checkedRead(() => client.getAppiumContexts())).map(contextId),
     async setContext(name) {
       if (!name) {
         throw new Error('Context name is required');
@@ -84,17 +153,19 @@ export function remoteAdapter(client: Client): DriverAdapter {
     },
     findElement: (strategy, selector) => checked(client.findElement(strategy, selector)),
     findElements: (strategy, selector) => checked(client.findElements(strategy, selector)),
-    getElementRect: (id) => checked(client.getElementRect(id)),
-    getWindowRect: () => checked(client.getWindowRect()),
+    getElementRect: (id) => checkedRead(() => client.getElementRect(id)),
+    getWindowRect: () => checkedRead(() => client.getWindowRect()),
     performActions: async (actions) => {
       await checked(client.performActions(actions));
     },
-    getPageSource: () => checked(client.getPageSource()),
-    getScreenshot: (id) => checked(id ? client.takeElementScreenshot(id) : client.takeScreenshot()),
-    getElementText: (id) => checked(client.getElementText(id)),
-    getElementAttribute: (id, name) => checked(client.getElementAttribute(id, name)),
-    getActiveElement: async () => (await checked(client.getActiveElement())) as unknown as AppiumElement,
-    getOrientation: async () => (await checked(client.getOrientation())) as 'LANDSCAPE' | 'PORTRAIT',
+    getPageSource: () => checkedRead(() => client.getPageSource()),
+    // Taking an element screenshot can scroll the element into view.
+    getScreenshot: (id) =>
+      id ? checked(client.takeElementScreenshot(id)) : checkedRead(() => client.takeScreenshot()),
+    getElementText: (id) => checkedRead(() => client.getElementText(id)),
+    getElementAttribute: (id, name) => checkedRead(() => client.getElementAttribute(id, name)),
+    getActiveElement: async () => (await checkedRead(() => client.getActiveElement())) as unknown as AppiumElement,
+    getOrientation: async () => (await checkedRead(() => client.getOrientation())) as 'LANDSCAPE' | 'PORTRAIT',
     setOrientation: async (orientation) => {
       await checked(client.setOrientation(orientation));
     },

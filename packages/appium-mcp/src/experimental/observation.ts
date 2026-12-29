@@ -1,34 +1,49 @@
-import type {Control} from './snapshot.js';
+import type {Control, LabelEvidence} from './snapshot.js';
 
 export interface Screen {
+  /** tvOS ref after filtering, or null when focus has no corresponding row. */
+  focused?: number | null;
+  /** Android status evidence independent of the compact text budget. */
+  matchedLabel?: {value: string; source: 'text' | 'content-desc'};
   controls: Control[];
   staticText?: ReadonlySet<string>;
+  evidence?: LabelEvidence;
 }
 
 export interface Snapshot extends Screen {
   id: string;
+  windowHandle?: string;
+}
+
+// Selectors and label origins can change without changing the compact UI.
+export function sameRow(a: Control['row'] | undefined, b: Control['row'] | undefined) {
+  return a?.[0] === b?.[0] && a?.[1] === b?.[1] && a?.[2] === b?.[2];
+}
+
+export interface SnapshotFields {
+  focused?: number | null;
+  matchedLabel?: Screen['matchedLabel'];
+  scrolls?: number;
+  gesture?: string;
+  gestures?: Record<string, string>;
+  targetReached?: boolean;
+  completed?: number;
+  text?: string[];
 }
 
 export function snapshotResponse(
   snapshot: string,
   controls: Control[],
   previous: Snapshot | undefined,
-  adaptive: boolean,
-  progress: {scrolls?: number; completed?: number; text?: string[]},
+  fields: SnapshotFields,
 ) {
   const rows = controls.map((control) => control.row);
-  const full = () => JSON.stringify({snapshot, rows, ...progress});
+  const full = () => JSON.stringify({snapshot, rows, ...fields});
   if (!previous) {
     return full();
   }
-  const updates = rows.flatMap((row, index) => {
-    const old = previous.controls[index]?.row;
-    return old && old[0] === row[0] && old[1] === row[1] && old[2] === row[2] ? [] : [[index, row]];
-  });
-  const diff = JSON.stringify({snapshot, base: previous.id, length: rows.length, updates, ...progress});
-  if (!adaptive) {
-    return diff;
-  }
+  const updates = rows.flatMap((row, index) => (sameRow(previous.controls[index]?.row, row) ? [] : [[index, row]]));
+  const diff = JSON.stringify({snapshot, base: previous.id, length: rows.length, updates, ...fields});
   const replacement = full();
   return Buffer.byteLength(replacement) <= Buffer.byteLength(diff) ? replacement : diff;
 }

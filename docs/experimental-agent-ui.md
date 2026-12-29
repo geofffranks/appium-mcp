@@ -1,65 +1,226 @@
-# Experimental native UI interactions
+# Operate an app with agent tools
 
-These plugins give an agent short references to controls on a native iOS or Android screen.
-Choose one UI plugin per server.
+<a id="experimental-agent-ui-interactions"></a>
 
 ## Choose a mode
 
-### Refs or Focused?
+<a id="refs-or-focused"></a>
+<a id="plugin-reference"></a>
 
-Start with **Focused** on a prepared device. Use **Refs** when the host manages the session and the agent only needs screen observations.
+On a prepared device, start with **Refs**. Choose **Auto** for automatic fallback
+if your client refreshes its tool list. Start with **Focused** if you already
+need app lifecycle, context switching, screenshots or additional gestures.
+All three can manage sessions.
 
-| Task | Mode |
-| --- | --- |
-| Discover or prepare a local device, then operate it | [Compact](#plugin-reference) keeps all standard tools alongside the agent tools. |
-| Create or attach to a session, launch an app or [write a standalone test](generate-tests.md#write-a-standalone-appium-test-with-focused) | [Focused](#focused-catalog) includes session management, inspection and gestures. |
-| Operate an open app in a host-managed session | [Refs](agent-host.md#runtime-modes) exposes only snapshot, actions and scroll. |
+| Startup choice | Default tools | When to use it |
+| --- | ---: | --- |
+| [`agent-refs`](#start-standalone-refs) | 4 | Run a user flow using snapshots, ref actions and scrolling. |
+| [`agent-auto`](#start-auto) | 4 → 14 | Start with Refs and expand to Focused when navigation stalls. |
+| [`agent-focused`](#start-focused-on-a-prepared-device) | 14 | Use all four Refs tools plus [ten additional tools](#focused-catalog). |
+| [`agent-trace`](agent-trace.md) | 38 | Combine standard tools, ref operations and runner diagnostics. |
+| [Standard](#device-setup) (no plugin) | 32 | Discover devices and use standard Appium commands. |
 
-[Compare measured performance](#performance-comparison) or [see all plugin options](#plugin-reference).
+Choose one agent profile per server.
+Optional tools and server policies can change these counts. Check `tools/list` for your server.
 
-### Start Focused on a prepared device
-
-Run both commands from the same project directory. The server resolves plugin
-packages from that directory, so a copy in the `npx` cache alone is insufficient.
+Install once in the project directory. Run one of the following commands from that
+directory so the CLI can [resolve the plugin](plugins.md#load-plugins-from-the-command-line).
 
 ```sh
 npm install appium-mcp
+```
+
+### Start standalone Refs
+
+```sh
+npx appium-mcp --plugin appium-mcp/experimental/agent-refs
+```
+
+| Tool | What the agent can do |
+| --- | --- |
+| `appium_session_management` | Create, attach, list, select, detach or delete sessions |
+| `appium_agent_snapshot` | Read the screen and get short references to controls |
+| `appium_agent_actions` | Act on refs and read the resulting screen in the same call |
+| `appium_agent_scroll` | Scroll once or look for a label |
+
+Set the target app in the session capabilities or open it before attaching.
+For example, Refs can launch an iOS app at session creation with `appium:bundleId`.
+To terminate and reactivate it during the same session, use Focused.
+
+### Start Auto
+
+```sh
+npx appium-mcp --plugin appium-mcp/experimental/agent-auto
+```
+
+For a client that launches a stdio server, set the command to `npx` and
+the arguments to `["appium-mcp", "--plugin", "appium-mcp/experimental/agent-auto"]`.
+Run it in the project where you installed `appium-mcp`.
+
+Use a dedicated server. Auto starts with the [four Refs tools](#start-standalone-refs).
+Use `appium_session_management` to [create or attach a session](#local-and-remote-sessions).
+When [a fallback condition](agent-host.md#when-auto-expands) occurs, the server keeps the
+session open and publishes the Focused tools for every connected client.
+It never retries an action.
+
+Your client must refresh `tools/list` on `notifications/tools/list_changed`.
+If it caches tools for the entire session, start with Focused instead.
+The CLI stays in Focused until the server process exits. To return to Refs
+without restarting, use the [host API](agent-host.md#switch-the-server-catalog-at-runtime).
+
+To check fallback on a fresh Auto server, open a screen with visible controls.
+Call `appium_agent_snapshot` with `{}` three times without changing the screen.
+After the third identical observation, refresh `tools/list`. With default settings,
+the list grows from 4 to 14 tools and includes `appium_screenshot`.
+
+### Start Focused on a prepared device
+
+```sh
 npx appium-mcp --plugin appium-mcp/experimental/agent-focused
 ```
 
-For Compact, replace `agent-focused` with `agent-compact`.
+Try native refs first for a WKWebView. For DOM access, switch with `appium_context`
+and [inspect the WebView](agent-snapshots.md#inspect-changes-in-a-webview).
+If only `NATIVE_APP` appears, [check again after the page loads](experimental-agent-results.md#roam-on-ios-simulator).
+Return to `NATIVE_APP` and take a fresh snapshot before using native refs again.
 
 ### Local and remote sessions
 
-Focused and Compact work with embedded drivers and remote Appium sessions.
-Keep the session in `NATIVE_APP`. For remote UiAutomator2 or XCUITest,
-make sure the session reports its `automationName` and the server supports
-the driver's [native commands](#platform-behavior).
+Pass one of the following examples to `appium_session_management`, replacing
+the placeholders. Refs, Auto and Focused assume the device is ready. If it needs
+setup, follow the [device setup options](#device-setup) below. Device selections do not carry over between processes.
 
-- **Local, device setup required:** Start Compact and [select and prepare the device](getting-started.md#start-a-session) in that same server process. Keep using Compact for the task.
-- **Local, device ready:** Focused omits device selection and preparation. Selections from another process do not carry over. Call `appium_session_management` with `action=create`, `platform` and explicit capabilities. For iOS, include the WDA capabilities for your prepared device.
-- **Remote:** [Create or attach to a session](remote.md) with `appium_session_management`. Skip local device selection.
-
-For example, to create a local session in Focused, replace the serial with the one from `adb devices`.
+**Create a local session** with explicit capabilities. This Android example
+uses a serial from `adb devices`. For iOS, include the device UDID and any
+WebDriverAgent capabilities your setup needs.
 
 ```json
 {"action":"create","platform":"android","capabilities":"{\"appium:udid\":\"<device serial>\"}"}
 ```
 
-Call [`appium_agent_snapshot`](#interact-with-a-screen) with the session ID to inspect
-the screen. When finished, detach from an existing session or delete one you created.
-With Refs, the host handles both connection and cleanup.
+**Attach to an existing session** using the URL and ID supplied by its owner.
+You can also [create a remote session](remote.md#create-a-session).
+
+```json
+{"action":"attach","remoteServerUrl":"http://127.0.0.1:4723","sessionId":"<session ID>"}
+```
+
+Call `appium_agent_snapshot` with `{}` for the active session. For native
+mobile interactions, keep the session in `NATIVE_APP`. Get a fresh snapshot
+after selecting another session.
+
+| How you started | Finish with `appium_session_management` | Result |
+| --- | --- | --- |
+| Created a session for the task | `{"action":"delete","sessionId":"<session ID>"}` | Stops that session |
+| Attached to someone else's session | `{"action":"detach","sessionId":"<session ID>"}` | Leaves it running for the owner |
 
 ## Interact with a screen
 
-1. Call `appium_agent_snapshot` with `{}` for the active session, or pass `sessionId`. The response contains a `snapshot` ID and `rows` in source order. Each row has a role and label, with an optional checked state. Compact and focused modes report a boolean for iOS switches and Android checkable controls when known, for example `["Switch","Trip alerts",false]`. Its zero-based index is the ref.
+1. Call `appium_agent_snapshot` with `{}` for the active session, or pass `sessionId`. The response contains a `snapshot` ID and `rows` in source order. Each row has a role and label, with an optional checked state. Snapshots report a boolean for iOS switches and Android checkable controls when known, for example `["Switch","Trip alerts",false]`. Its zero-based index is the ref.
 2. Pass the snapshot ID and ref to the action tool for the same session. For example, if `Travel pass` is row 1, call `appium_agent_actions` with the following arguments.
 
    ```json
    {"snapshot":"<snapshot ID>","steps":[{"action":"double_tap","ref":1}]}
    ```
 
-3. Read the resulting observation and use its snapshot ID and refs for the next action. When a tap reveals a new screen, choose the next target from that response. In compact mode, finish when the resulting controls or newly visible text confirm the requested outcome. For example, a new “Favorite saved” label can confirm a save even when there are no interactive rows. The `completed` count alone describes how many steps ran.
+3. Read the resulting observation and use its snapshot ID and refs for the next action. When a tap reveals a new screen, choose the next target from that response. Finish when the resulting controls or newly visible text confirm the requested outcome. For example, a new “Favorite saved” label can confirm a save even when there are no interactive rows. The `completed` count alone describes how many steps ran.
+
+### Wait for a result after actions
+
+When you know the destination label, set `untilLabel` on `appium_agent_actions`.
+Choose a label absent from the starting screen.
+
+```json
+{"snapshot":"<snapshot ID>","steps":[{"action":"double_tap","ref":1}],"untilLabel":"Trip details"}
+```
+
+The tool runs the batch once and checks the resulting screen for an exact compact row
+or status label. If absent, it reads again after 180 ms and, if needed, after another
+360 ms. It never repeats the steps. The response includes the last observation and
+`targetReached`, even when the matched status falls outside the three returned text labels.
+A match confirms presence only. If `targetReached` is false, inspect the latest state
+before deciding what to do. The app may still be processing the action.
+
+On Android, actions and snapshots with `untilLabel` can also return
+`"matchedLabel":{"value":"Saved","source":"content-desc"}` for an exact status
+match. The source is `text` for a compact static label, even if the three-label
+limit omits it. Some apps expose a status only as the accessibility description
+of a visible, noninteractive `android.view.View` leaf. In that case the source is
+`content-desc`. A description can differ from the text drawn on screen.
+This lookup creates no tap ref and does not change scroll or watch matching.
+
+If feedback can arrive late, pass the same `untilLabel` to `appium_agent_snapshot`.
+Pass the snapshot ID returned by the action as `since` to request a diff.
+The tool can still return full rows when they are smaller.
+
+```json
+{"since":"<latest snapshot ID>","untilLabel":"Trip details","includeText":true}
+```
+
+The snapshot checks immediately. If the label is absent, it waits 2.5 seconds and
+reads once more without repeating the action. It returns the latest refs and
+`targetReached`. A false result means the label was not observed during those
+reads. The action may still succeed later. Omit `untilLabel` for an ordinary
+single read. WebView timeline snapshots do not support this option.
+
+### Watch a state change or brief feedback
+
+Use `watch` on `appium_agent_actions` or `appium_agent_snapshot` when the
+final screen alone cannot answer the question. For example, the screen
+may already say Saved before the action.
+
+```json
+{"snapshot":"<snapshot ID>","steps":[{"action":"tap","ref":0}],"watch":{"label":"Saved","until":"appeared","ms":2000}}
+```
+
+The tool samples one exact compact label. `before` is the state in the
+supplied baseline (the action snapshot or `since`). `transitions` contains
+the first sample and subsequent changes as pairs of elapsed milliseconds
+and observed state. Times start when observation begins after the batch.
+Only the final screen provides refs. For example, a return to Saved can
+look like this, with the final rows omitted here.
+
+```json
+{"before":"present","transitions":[[80,"absent"],[1180,"present"]],"elapsedMs":1180,"targetReached":true}
+```
+
+| Goal | When sampling stops early |
+| --- | --- |
+| `present` | The label is observed |
+| `appeared` / `gone` | The label changes from absent to present or vice versa, including across the baseline |
+| `checked` / `unchecked` | A unique row has the corresponding boolean at index 2 |
+| `actionable` | A single compact ref is available, including a switch with a known state |
+
+Omit `until` to sample the full window for brief feedback such as
+`"watch":{"label":"Network error","ms":2000}`. This returns the change
+history without a success verdict. Set `ms: 0` to inspect once. The default
+budget is 1500 ms and the maximum is 5000 ms. There are at most 12 reads.
+An in-flight driver command can finish after the budget. In that case
+the response includes the latest screen, but the late sample does not
+count toward transitions or success. Zero requests one immediate read
+without a deadline. Polling can miss
+short-lived events or labels that the driver omits.
+
+States describe the compact screen. An absent label may be filtered out.
+An actionable ref can still be obscured or replaced before a tap.
+Duplicate control labels produce `ambiguous`. A targeted UiAutomator2 read
+can also report a visible disabled Android button by content description
+as `disabled`, without giving it a ref. Ordinary snapshots omit these buttons
+and duplicate controls from the rows but retain their label states for a
+later watch. Enabling a visible button or resolving a duplicate alone does
+not confirm `appeared`. Compare the reported state
+with the expected postcondition before deciding whether to continue.
+Use `watch` separately from `untilLabel` or WebView timelines.
+
+### Drag between refs
+
+To drag row 0 onto row 1, pass both visible controls from the same native snapshot to `appium_agent_actions`.
+
+```json
+{"snapshot":"<snapshot ID>","steps":[{"action":"drag","ref":0,"toRef":1}]}
+```
+
+The gesture holds the visible center of the source for 600 ms, moves to the visible center of the destination over 600 ms and releases. Both refs must resolve to distinct elements with different touch points. Check the returned rows or status text to confirm that the app accepted the drop. For a custom path, coordinates or timing, use `appium_perform_actions` in Focused.
 
 ### Pinch zoom
 
@@ -68,21 +229,40 @@ two fingers on a visible control. Use `0.5` to pinch inward. Scale must be posit
 and different from 1. It describes the change in finger separation, so the app
 determines the resulting zoom. The tool resolves the live ref, sends both touch
 pointers in one W3C Actions command and returns the observation after the batch.
-Use `appium_perform_actions` in the full catalog for custom paths or timing.
+On UiAutomator2 the fingers move along the visible control's diagonal to give
+Android's scale detector more room. A small control may still be too short
+to reach the device's minimum span. Check the app's zoom level after the gesture.
+Use Focused for [custom gestures](#focused-catalog).
 
 ### Long press
 
-In compact mode, pass a single step such as `{"action":"long_press","ref":2}` to `appium_agent_actions`. By default the plugin holds the bound element for two seconds using XCUITest’s `mobile: touchAndHold` or UiAutomator2’s `mobile: longClickGesture`. A successful hold returns an observation, so you can choose a menu item or confirm a dialog using its new ref. If the driver loses the response, inspect the UI before repeating the gesture.
+Pass a single step such as `{"action":"long_press","ref":2}` to `appium_agent_actions`. By default the plugin holds the bound element for two seconds using XCUITest’s `mobile: touchAndHold` or UiAutomator2’s `mobile: longClickGesture`. A successful hold returns an observation, so you can choose a menu item or confirm a dialog using its new ref. If the driver loses the response, inspect the UI before repeating the gesture.
 
 To try an 800 ms hold on a prepared device, set `APPIUM_MCP_EXPERIMENTAL_SHORT_HOLD=true`
-when starting the server with `agent-compact` or `agent-focused`. Test the app’s
+when starting the server with `agent-refs`, `agent-auto`, `agent-focused` or `agent-trace`. Test the app’s
 recognizer and the device’s touch-and-hold delay first. On an Android emulator
 with a 1,500 ms delay, an 800 ms hold selected the route like a tap. The
 standard `appium_gesture` tool accepts an explicit duration in milliseconds.
 
-### Text entry and scrolling
+### Reusing gestures in tests
 
-`appium_agent_actions` accepts one to eight ordered steps from the same starting snapshot. Both actions and compact modes support `tap`, `double_tap`, `clear` and `type`. Compact mode also supports `long_press`. To replace an existing value, clear the field before typing. This example replaces the value in row 0 and taps Submit in row 1.
+Set `includeGesture: true` on `appium_agent_actions` when generating a test.
+
+```json
+{"snapshot":"<snapshot ID>","steps":[{"action":"drag","ref":0,"toRef":1}],"includeGesture":true}
+```
+
+A successful full or diff response includes a `gestures` object with one description per requested gesture kind. For example, `gestures.drag` explains how to calculate both touch points from fresh element rectangles and how long to hold and move. Keep the step order, target locators and pinch scale from your test. Resolve each target again before using a formula and check the app's resulting state.
+
+Drag and pinch use W3C touch actions. Double tap uses W3C except on XCUITest. Long press uses a native command. On UiAutomator2 its description also gives a W3C alternative to try separately. Recognition can differ by device and app. XCUITest descriptions for double tap and long press give the native command only.
+
+The field is omitted by default and for batches containing only `tap`, `clear` or `type`. Descriptions require no extra driver calls.
+
+<a id="text-entry-and-scrolling"></a>
+
+### Text entry
+
+`appium_agent_actions` accepts one to eight ordered steps from the same starting snapshot. Native actions include `tap`, `double_tap`, `long_press`, `pinch_zoom`, `drag`, `clear` and `type`. To replace an existing value, clear the field before typing. This example replaces the value in row 0 and taps Submit in row 1.
 
 ```json
 {
@@ -97,133 +277,166 @@ standard `appium_gesture` tool accepts an explicit duration in milliseconds.
 
 `type` sends a nonempty string using the driver's native text-entry command. Both text operations accept `EditText`, `TextField`, `SearchField` and `SecureTextField` refs. The driver can accept input while the projected label stays the same, especially for secure fields. MCP tool start logs and optional argument telemetry redact `text` values. Driver logs and app content can still contain typed text.
 
-`appium_agent_scroll` accepts a snapshot ID and a `direction` of `up` or `down`. It scrolls once by default. Pass `untilLabel` to check the live screen first and scroll up to four times for an exact match. Compact and focused modes stop early after two consecutive gestures leave the returned source unchanged. If identical items repeat or the view is still loading, inspect the result and scroll again if needed.
+### Scrolling
 
-On UiAutomator2, compact and focused scrolls wait 300 ms after releasing the pointer so an immediate tap is less likely to stop a moving list. Check the resulting screen to confirm the selection. The response includes the number of `scrolls` and a new observation.
+`appium_agent_scroll` accepts a snapshot ID and a `direction` of `up`, `down`, `left` or `right`. Choose the direction of the content you want to reveal. For example, the following request swipes left to look for a page to the right.
+
+```json
+{"snapshot":"<snapshot ID>","direction":"right","untilLabel":"Third"}
+```
+
+For a carousel, pass the ref of a wide visible card as `anchorRef`. The horizontal swipe runs at the center height of the visible part of the card. On Android, when display density is available, the swipe normally travels between 10% and 90% of the visible width. It uses 20% and 80% when multiple scrollable ancestors are exposed as independently accessible. It also moves the starting point inward if needed to leave 32 dp at the window edge for Back. This margin is an estimate and can differ from the device gesture area. Other platforms and sessions without density use 20% and 80%. Choose a card wide enough for the app to recognize a swipe. The tool rejects moves shorter than 10 screen units. With `untilLabel`, it reuses those coordinates for the entire call even when the card leaves the screen. Use a single swipe and a fresh anchor each time if the carousel itself can move or resize.
+
+```json
+{"snapshot":"<snapshot ID>","direction":"left","anchorRef":2,"untilLabel":"First"}
+```
+
+If a horizontal swipe moved the parent instead of a nested Android list, inspect the new rows and restore the child to view if needed. With UiAutomator2, you can then request one experimental swipe on a wide, visible child card using its **current** ref.
+
+```json
+{"snapshot":"<new snapshot ID>","direction":"right","anchorRef":2,"nestedSwipe":true}
+```
+
+This option requires display density and two independently accessible scroll containers in the anchor's hierarchy. It cannot be combined with `untilLabel`. The finger moves slightly right and back before the main swipe in either direction. This relies on fractional coordinates and Android touch thresholds that vary across devices and views. Check the returned rows for the intended item. The parent may still move. The server never retries automatically.
+
+The tool scrolls once by default. Pass `untilLabel` to check the live screen first and scroll up to four times for an exact match. Scrolling stops early after two consecutive gestures leave the returned source unchanged. If identical items repeat or the view is still loading, inspect the result and scroll again if needed.
+
+If the scroll ends without reaching `untilLabel`, the response includes `"targetReached": false`, even when the target row is present at the edge of the screen. Successful and untargeted scrolls omit this field.
+
+In an Android WebView observed through `NATIVE_APP`, the driver can mark a card as displayed even when it is outside its carousel. Compact snapshots and `untilLabel` ignore elements fully outside a scrollable WebView ancestor's bounds. If bounds are missing or invalid, the driver’s visibility flags still apply.
+
+Partially visible controls keep their snapshot refs. When scrolling left or right, `untilLabel` ignores a thin strip touching either horizontal edge of the scrollable area if its visible width is less than 2% of both the area's width and the control's visible height. This prevents a few pixels of a neighboring card from ending a scroll one page early.
+
+On UiAutomator2, scrolls wait 300 ms after releasing the pointer so an immediate tap is less likely to stop a moving list. Check the resulting screen to confirm the selection. The response includes the number of `scrolls` and a new observation.
+
+#### Reusing an anchored swipe in a test
+
+Set `includeGesture: true` on a horizontal scroll with `anchorRef` to get a compact W3C touch description for test generation. The optional `gesture` string accompanies either a full snapshot or a diff. A scroll that already meets `untilLabel` omits it. No extra driver calls are needed.
+
+```json
+{"snapshot":"<snapshot ID>","direction":"left","anchorRef":2,"includeGesture":true}
+```
+
+The description gives the coordinate formulas for both reveal directions and the ordered moves and pauses in milliseconds. Use the visible anchor rectangle and window edges measured **before** the swipe. The formula names the density source used for that swipe. On Android, `pixelRatio` takes precedence over `dpi/160` (device screen density in dpi). UiAutomator2 can fall back to the default display’s `metrics.density`. A zero scale means no edge margin. Preserve fractional coordinates. For a multi-swipe `untilLabel` call, reuse the first rectangle for all `scrolls` in that call. The description explains the dispatched path. Check the resulting screen separately to verify which container moved.
+
+For a `nestedSwipe` retry, use the updated anchor and request its own description. When exporting repeated walkthroughs, keep each distinct formula once and associate it with the corresponding steps. Treat descriptions as data, never as executable code.
 
 ### Single and batched taps
 
-In modes that expose `appium_agent_tap`, send `{"snapshot":"<snapshot ID>","ref":1}` to tap one target and receive a diff. For `appium_agent_batch_tap`, send `{"snapshot":"<snapshot ID>","refs":[0,2]}`. The batch accepts one to eight ordered refs from the initial screen. A successful batch returns one diff and the number of `completed` taps.
+Use `appium_agent_actions` for one tap or up to eight ordered taps. For one tap, pass `{"snapshot":"<snapshot ID>","steps":[{"action":"tap","ref":1}]}`. To tap two controls already visible on the same screen, send both steps together.
+
+```json
+{"snapshot":"<snapshot ID>","steps":[{"action":"tap","ref":0},{"action":"tap","ref":2}]}
+```
+
+The response includes one observation and the number of completed steps. If the first tap opens a new screen, use its returned observation to choose the next ref in a separate call.
 
 ## Interpret observations and recover after a failure
 
-A full response contains `{snapshot, rows}`. Replace all cached rows, including when the array is empty. For a diff containing `{snapshot, base, length, updates}`, verify that `base` matches the cached snapshot ID, resize the rows to `length`, then apply each `[index, row]` update. With a base, compact mode chooses the smaller serialized UTF-8 response and the other modes return a diff. To observe again, pass the latest ID as `since` to `appium_agent_snapshot`. Omit `since` for a full snapshot.
+Keep the latest snapshot for each session and context. Send one request at a time.
 
-Refs belong to one session, native context and snapshot generation. Each accepted observation replaces the generation. A second experimental call on a busy session returns a busy error. Before starting a multi-step request, the plugin binds every target to one live WebDriver element. It resolves the first target last, checks the session before each action and verifies the original element ID again for every subsequent step. After editing an Android field identified by resource ID or content description, revalidation can omit its old text while retaining the other selector predicates and the bound ID. A field identified only by its previous text may require a fresh snapshot.
+- **Full response** — Replace cached rows with `rows`, even when empty.
+- **Diff** — Check that `base` matches your snapshot ID. Resize the rows to `length`, then apply each `[index, row]` in `updates`. If the IDs differ, request a full snapshot.
+- **Failed action** — Check `completed` or the reported progress. Earlier steps remain applied. A timeout can hide a successful action. Read the screen before retrying.
 
-Execution stops on the first failure. Confirmed actions remain applied. If dispatch times out or the following observation fails, inspect the reported progress and take a full snapshot before deciding whether to retry. The device may still be animating when observed.
+Pass the latest ID as `since` to check for changes. Omit it for a full snapshot.
+See [how refs are validated](agent-snapshots.md#snapshot-lifetime) and [how to read status text](agent-snapshots.md#read-status-text).
 
-## Write a standalone Appium test with Focused
+### When a batch stops before the next action
 
-[Use the sample prompt](generate-tests.md#write-a-standalone-appium-test-with-focused) to turn a verified native workflow into a test you can run in CI.
+If a later lookup fails after a confirmed step, the error can include a fresh
+`snapshot` and full `rows`. Use those refs to choose the next action. Skip
+confirmed steps. When no snapshot is included, request a fresh one.
 
-## Performance comparison
+| Evidence | Recovery |
+| --- | --- |
+| Target was replaced (stale) | Verify that the new control still represents the intended target. |
+| No matching control | Check for a changed label, delayed content or an offscreen target. |
+| Multiple matches | Narrow the scope until the intended target is unique. |
+| Possible screen transition | Check the destination before continuing. A different set of labels is a clue, not proof of navigation. |
 
-Among the three Appium MCP catalogs in the [Travel preferences benchmark](https://github.com/appium/appium-mcp/blob/3743e3baeaeeac3ff4ee3cecddab42c8ea282c86/evals/mobile-workflows/results/five-providers/README.md),
-**Focused took the least total time and Refs used the fewest tokens.** Both passed all
-12 attempts. Compared with Standard, Focused took 42.7% less time and used 47.5% fewer tokens.
+MCP makes at most one extra observation for this lookup failure. It skips
+automatic recovery snapshots for batches containing text entry or clearing,
+and withholds them for editable rows or a changed session, window or context.
+An unknown dispatch outcome still requires independent verification.
 
-| Catalog | Tools | Android passed | iOS passed | Total agent time | Total model tokens | MCP calls |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Standard | 32 | 6/6 | 4/6 | 442.83 s | 3,383,130 | 184 |
-| **Focused** | 13 | 6/6 | 6/6 | **253.80 s** | 1,774,795 | 60 |
-| Refs | 3 | 6/6 | 6/6 | 277.51 s | **1,368,062** | 59 |
+## Reference
 
-In this local run, Codex ran six tasks once per platform using Appium MCP 3.2.0 and `gpt-6.2-sol` at low reasoning effort.
-Totals include failed attempts and retries within a turn. Time excludes server and device
-setup. Tokens include cached input and output. Remote latency, `agent-compact` and `auto` were not measured.
-See [more benchmarks](experimental-agent-results.md) for other apps and catalog versions.
+### Focused catalog
 
-## Plugin reference
+On tvOS, full native snapshots and diffs include `focused`, the zero-based ref of the
+focused control or `null` if no row represents it. Replace this value even when
+`updates` is empty. In Focused, call `appium_mobile_press_key` with `{"key":"DOWN"}`,
+then take a fresh snapshot without `since` before sending `SELECT`. A key press
+invalidates earlier refs.
 
-Load one plugin at startup using `appium-mcp/experimental/<plugin>`.
-**Compact and Focused add the same three agent tools.** Compact keeps all standard tools
-available. Focused restricts them to [ten built-ins](#focused-catalog).
+Focused adds ten tools to Refs. All names below use the `appium_` prefix.
 
-The plugin and [runtime](agent-host.md#runtime-modes) tables use the default Appium MCP 3.3.7 catalog.
-Agent tool names omit the `appium_agent_` prefix. Optional tools, other plugins and host policies can change the counts.
-Check `tools/list` for the tools your server exposes.
+| Task | Additional tools |
+| --- | --- |
+| Control the app or switch contexts | `app_lifecycle`, `context` |
+| Handle dialogs, keyboards and remote buttons | `alert`, `mobile_keyboard`, `mobile_press_key` |
+| Inspect the screen | `screenshot`, `get_page_source`, `find_element` |
+| Perform custom gestures | `gesture`, `perform_actions` |
 
-| Startup plugin | Additional agent tools | Available standard tools | Total tools | Recommended use case |
-| --- | --- | --- | ---: | --- |
-| None (Standard) | None | All 32 | 32 | Use standard Appium commands without screen references. |
-| `agent-focused` | `snapshot`, `actions`, `scroll` | [10 selected](#focused-catalog) | **13** | **Recommended** for autonomous tasks on a prepared device. |
-| `agent-compact` | `snapshot`, `actions`, `scroll` | All 32 | 35 | Let the agent discover devices, prepare them and complete UI tasks. |
-| `agent-ui` | `snapshot`, `tap` | All 32 | 34 | Inspect the screen after each tap. |
-| `agent-batch` | `snapshot`, `tap`, `batch_tap` | All 32 | 35 | Tap up to eight targets from one screen and observe once. |
-| `agent-actions` | `snapshot`, `tap`, `batch_tap`, `actions`, `scroll` | All 32 | 37 | Combine form entry and scrolling with dedicated tap and batch tools. |
+For a rotation or three-finger swipe, send one touch pointer per finger in a single
+`appium_perform_actions` call. Take a fresh snapshot after a standard gesture.
+[Registration policies](plugins.md#restrict-tool-registration) also apply to other plugins.
 
-For an active session managed by your host, see [runtime modes](agent-host.md#runtime-modes) for `refs` and `auto`.
+### Device setup
 
-From the root of a built checkout, start the recommended plugin with
+Use Standard (no plugin) to [discover devices and prepare a session](getting-started.md#start-a-session).
+If you need screen refs after setup, choose a workflow that keeps the session available.
+
+- **Embedded host** — Start [`createAgentServer`](agent-host.md#switch-the-server-catalog-at-runtime)
+  in `off`, prepare the session and switch to `refs`, `focused` or `auto` in the same process.
+- **Fixed CLI catalog** — Start [Trace](agent-trace.md) when the same server must expose
+  all standard tools and the three UI tools. Trace also exposes three runner tools.
+- **Prepared device** — Start Refs, Auto or Focused with explicit capabilities, or attach
+  to a running remote session using its server URL and session ID.
+
+### Migrating from Compact
+
+The `appium-mcp/experimental/agent-compact` entry point has been removed.
+Replace the plugin argument or import with [Refs](#start-standalone-refs) or
+[Focused](#start-focused-on-a-prepared-device) for a prepared device.
+If you relied on the full standard catalog, use one of the [device setup workflows](#device-setup).
+The shared UI implementation is internal.
+
+### Run from a built checkout
+
+Run this command from the repository root.
 
 ```sh
-node packages/appium-mcp/dist/index.js --plugin ./packages/appium-mcp/dist/experimental/agent-focused.js
+node packages/appium-mcp/dist/index.js --plugin ./packages/appium-mcp/dist/experimental/agent-refs.js
 ```
 
 When registering the server in an MCP client with a different working directory, use absolute paths to the entry point and plugin. [CLI plugin loading](plugins.md#load-plugins-from-the-command-line)
 
-### Focused catalog
+## Related guides
 
-Focused includes the three compact tools and ten built-ins, all with the usual `appium_` prefix. These are `session_management`, `app_lifecycle`, `context`,
-`alert`, `mobile_keyboard`, `screenshot`, `get_page_source`, `find_element`,
-`gesture` and `perform_actions`. For operations outside this list, use `agent-compact`.
+<a id="platform-behavior"></a>
+<a id="request-locators-by-label"></a>
+<a id="desktop-observations"></a>
+<a id="mobile-observations"></a>
+<a id="inspect-changes-in-a-webview"></a>
 
-Use `appium_gesture` with `pinch_zoom` for a standard pinch. For a rotation or
-three-finger swipe, send one touch pointer per finger in a single
-`appium_perform_actions` call. After either tool, take a fresh
-`appium_agent_snapshot` before using refs again.
+- [Look up locators](agent-snapshots.md#request-locators-by-label), read [mobile](agent-snapshots.md#mobile-observations) or [desktop](agent-snapshots.md#desktop-observations) snapshots, or [compare WebView states](agent-snapshots.md#inspect-changes-in-a-webview).
 
-The profile uses [`getToolAllowlist()`](plugins.md#restrict-tool-registration) to filter tools during server registration. A host policy
-can further restrict that list. The same list applies to tools registered by other plugins.
+<a id="native-failure-evidence"></a>
+<a id="save-a-failure-for-later-inspection"></a>
+<a id="operation-history"></a>
 
-## Platform behavior
+- [Diagnose a failure](agent-trace.md#native-failure-evidence), [save a snapshot](agent-trace.md#save-a-failure-for-later-inspection) or [review operation history](agent-trace.md#operation-history).
 
-The snapshot includes named controls and skips decorative nodes, hidden or disabled subtrees and duplicate selectors. XCUITest reads WDA's JSON tree with `mobile: source` and per-request `excludedAttributes` to omit unused attributes such as frames and accessibility flags. Compact observations retain traits to identify selected controls. Visibility and enabled state are retained, and layout containers are traversed to reach controls. Other drivers use their XML page source.
+<a id="write-a-standalone-appium-test-with-focused"></a>
+<a id="performance-comparison"></a>
+<a id="reproduce-the-benchmarks"></a>
 
-On XCUITest and UiAutomator2, compact and focused observations can include up to three standalone labels in `text`. Actions, scrolls that moved at least once and snapshots with `since` report newly visible labels. Use `since` to catch a delayed status message. A fresh snapshot with no controls includes the first eligible labels, so a client can read a text-only result without fetching the full source. For example, a result screen can return `"rows": [], "text": ["Favorite saved"]`. These strings carry no refs. The plugin normalizes whitespace, limits each label to 96 UTF-16 code units, removes duplicates and preserves source order. It skips longer labels, duplicates of control rows, and text inside recognized input fields or keyboard subtrees. On Android, the plugin reads the `text` attribute of displayed, noninteractive `android.widget.TextView` elements from the XML already used for the observation. It skips input hints, password and editable subtrees, text-entry keys, and recognizable native input-method containers. A standalone snapshot establishes the baseline. A dialog title such as “Pin Route 3?” identifies the confirmation prompt. Returning to the list after tapping Confirm shows navigation. Verifying the pinned state on screen requires a separate indicator in the app.
+- [Write a standalone Appium test](generate-tests.md#write-a-standalone-appium-test-with-focused).
+- [Compare Roam and Travel measurements](experimental-agent-results.md) or [reproduce the benchmarks](experimental-agent-results.md#reproduce-the-benchmarks).
 
-With compact snapshots, pass `{"includeText":true}` to see up to three
-eligible status labels even when they were present before. This uses the
-same filtering and size limits as the feedback above. It works within the
-three-tool catalog. It does not return raw XML.
-
-After a compact Android tap, a blank result, a fragment of the previous
-screen or a list reduced from four or more controls to at most one can
-indicate an unfinished transition. When there is no new status text,
-the plugin waits 180 ms and reads once more in the same session.
-This happens only after a tap at the end of a batch. Android View and
-FloatingActionButton labels use short class names in compact rows.
-The live selectors retain the original class.
-
-On iOS, compact rows append `(selected)` when the accessibility traits
-report selection. Absence of this suffix does not prove that a control
-is unselected. The button value is never copied into its label.
-
-On Android, an unlabeled clickable layout with no resource ID can use a
-displayed, noninteractive TextView as its caption. The TextView must be
-a direct child or one layout below the row. A single `android:id/title`
-takes precedence over a summary. Ambiguous captions are skipped. The ref
-rechecks the caption and taps the parent.
-
-On iOS, a visible, enabled control can sit inside an invisible `Other` or
-`CollectionView` layout. Both snapshot collection and live lookup allow
-these wrappers. Disabled ancestors and hidden controls remain excluded.
-Status text normally requires visible ancestors. Within a visible WebView,
-WebKit can mark an anonymous `Other` layout as invisible. A visible, enabled
-static label below it can still report the outcome of an action. The wrapper
-must have no name, label, value or traits. Field and keyboard exclusions still apply.
-
-For iOS compact refs, a native XCUITest class chain checks the type, available name and label, visibility, enabled state and each ancestor up to the application. The match must be unique across the app. Supported roles include buttons, text fields, search fields, secure text fields, switches, cells, links, checkboxes and radio buttons. Localized labels and punctuation are supported. The plugin falls back to guarded XPath for depths outside 1–16, identity strings over 96 UTF-16 code units or containing unsupported characters, and inconclusive or unsupported class-chain queries. [XCUITest locator strategies and speed rankings](https://appium.github.io/appium-xcuitest-driver/latest/reference/locator-strategies/)
-
-A ref-based double-tap uses `mobile: doubleTap` with the bound element ID on XCUITest. Android uses the center of the element's rectangle and a W3C touch sequence. The iOS fixture uses a native UIKit recognizer. JavaScript-bridged recognizers may process these sequences differently.
-
-## Reproduce the benchmarks
-
-See [fixture commands and methodology](experimental-agent-results.md#reproduce-the-benchmarks).
-
-## Host integration
-
+<a id="host-integration"></a>
 <a id="optional-observations-in-an-embedded-host"></a>
 <a id="runtime-modes"></a>
 <a id="switch-tools-between-model-turns"></a>
@@ -231,5 +444,4 @@ See [fixture commands and methodology](experimental-agent-results.md#reproduce-t
 <a id="automatic-fallback-for-a-dedicated-server"></a>
 <a id="manual-switching"></a>
 
-[Select a runtime mode](agent-host.md#runtime-modes), [filter tools per turn](agent-host.md#switch-tools-between-model-turns)
-or [switch catalogs for the server](agent-host.md#switch-the-server-catalog-at-runtime).
+- [Choose host tools per turn](agent-host.md#switch-tools-between-model-turns) or [switch server modes](agent-host.md#switch-the-server-catalog-at-runtime).

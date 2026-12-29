@@ -3,9 +3,10 @@ import type {ContentResult} from 'fastmcp';
 import {adapterFor} from '../../../drivers/adapter.js';
 import {log} from '../../../logger.js';
 import type {DriverInstance} from '../../../session-store.js';
+import {webDriverErrorCode} from '../../../utils/webdriver-errors.js';
 import {errorResult, textResult, toolErrorMessage} from '../../tool-response.js';
 import type {GestureArgs} from '../schema.js';
-import {performVerticalScroll} from './swipe-scroll.js';
+import {performScreenScroll} from './swipe-scroll.js';
 
 const PRESET_TO_DISTANCE: Record<NonNullable<GestureArgs['scrollDistancePreset']>, number> = {
   small: 0.25,
@@ -35,7 +36,7 @@ export async function handleScrollToElement(driver: DriverInstance, args: Gestur
     while (scrollsDone < maxScroll) {
       const xmlBefore = await commands.getPageSource();
       try {
-        await performVerticalScroll(driver, {direction, distance});
+        await performScreenScroll(driver, {direction, distance});
       } catch (scrollErr: unknown) {
         return errorResult(`Scroll failed during scroll_to_element: ${toolErrorMessage(scrollErr)}`);
       }
@@ -73,7 +74,10 @@ async function tryFindElement(driver: DriverInstance, strategy: string, selector
   try {
     await adapterFor(driver).findElement(strategy, selector);
     return true;
-  } catch {
+  } catch (err) {
+    if (webDriverErrorCode(err) !== 'no such element') {
+      throw err;
+    }
     return false;
   }
 }

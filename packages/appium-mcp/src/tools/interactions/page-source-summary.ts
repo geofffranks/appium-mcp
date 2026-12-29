@@ -1,5 +1,5 @@
 import {DOMParser} from '@xmldom/xmldom';
-import type {Element, Node} from '@xmldom/xmldom';
+import type {Document, Element, Node} from '@xmldom/xmldom';
 
 import {selectNodes} from '../../utils/xpath.js';
 
@@ -39,16 +39,27 @@ function summarize(node: Element): Record<string, string> {
   return result;
 }
 
-/** Bounded node summaries; a pattern is a literal substring, never an executable expression. */
-export function summarizePageSource(source: string, selector?: string, pattern?: string) {
-  const document = new DOMParser({
+function parseXml(source: string) {
+  return new DOMParser({
     onError: (level, message) => {
       if (level !== 'warning') {
         throw new Error(message);
       }
     },
   }).parseFromString(source, 'text/xml');
-  const selection = selectNodes(selector || '//*', document);
+}
+
+/** Only a bare descendant name or wildcard is safe to evaluate without text and comments. */
+export function simpleWebTag(selector?: string): string | undefined {
+  return /^\/\/(\*|[A-Za-z_][A-Za-z0-9_.-]*)$/.exec(selector || '//*')?.[1];
+}
+
+/** Bounded node summaries; a pattern is a literal substring, never an executable expression. */
+export function summarizePageSource(source: string | Document, selector?: string, pattern?: string) {
+  const document = typeof source === 'string' ? parseXml(source) : source;
+  // The browser tree is reconstructed with unprefixed local names in document order.
+  const tag = typeof source === 'string' ? undefined : simpleWebTag(selector);
+  const selection = tag ? Array.from(document.getElementsByTagName(tag)) : selectNodes(selector || '//*', document);
   if (!selection.every(isElement)) {
     throw new Error('selector must be an XPath selecting elements');
   }

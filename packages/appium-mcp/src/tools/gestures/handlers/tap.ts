@@ -3,24 +3,31 @@ import type {ContentResult} from 'fastmcp';
 import {adapterFor} from '../../../drivers/adapter.js';
 import type {DriverInstance} from '../../../session-store.js';
 import {getPlatformName, PLATFORM} from '../../../session-store.js';
+import {rethrowUnlessUnsupported} from '../../../utils/webdriver-errors.js';
 import {isAIEnabled} from '../../ai/config.js';
 import {errorResult, textResult, textResultWithPrimaryElementId, toolErrorMessage} from '../../tool-response.js';
 import type {GestureArgs} from '../schema.js';
 import {aiDisabledResult, isAiElementUUID, parseAiElement} from './ai-element.js';
+
+// AI tokens contain screen coordinates and cannot be passed to WebDriver element commands.
+function aiTapCenter(token: string): {x: number; y: number} | ContentResult {
+  if (!isAIEnabled()) {
+    return aiDisabledResult();
+  }
+  const parsed = parseAiElement(token);
+  return 'error' in parsed ? errorResult(parsed.error) : parsed.center;
+}
 
 export async function handleTap(driver: DriverInstance, args: GestureArgs): Promise<ContentResult> {
   const commands = adapterFor(driver);
   try {
     if (args.elementUUID) {
       if (isAiElementUUID(args.elementUUID)) {
-        if (!isAIEnabled()) {
-          return aiDisabledResult();
+        const center = aiTapCenter(args.elementUUID);
+        if ('content' in center) {
+          return center;
         }
-        const parsed = parseAiElement(args.elementUUID);
-        if ('error' in parsed) {
-          return errorResult(parsed.error);
-        }
-        const {x, y} = parsed.center;
+        const {x, y} = center;
         await commands.performActions(w3cTapAt(x, y));
         return textResultWithPrimaryElementId(
           args.elementUUID,
@@ -55,16 +62,11 @@ export async function handleDoubleTap(driver: DriverInstance, args: GestureArgs)
     // and use the same W3C sequence everywhere, verified against vodqa.
     if (args.elementUUID) {
       if (isAiElementUUID(args.elementUUID)) {
-        if (!isAIEnabled()) {
-          return aiDisabledResult();
+        const center = aiTapCenter(args.elementUUID);
+        if ('content' in center) {
+          return center;
         }
-        const parsed = parseAiElement(args.elementUUID);
-        if ('error' in parsed) {
-          return errorResult(parsed.error);
-        }
-        // ai-element UUIDs are coordinates, not real element ids — use W3C
-        // double-tap at the parsed centre (same as main for real elements).
-        ({x, y} = parsed.center);
+        ({x, y} = center);
       } else {
         const coords = await resolveCoordsFromElement(driver, args.elementUUID);
         x = coords.x;
@@ -90,6 +92,9 @@ export async function doubleTapElement(driver: DriverInstance, id: string, check
   await doubleTapAt(driver, x, y);
 }
 
+export const DOUBLE_TAP_MOVE_MS = 10;
+export const DOUBLE_TAP_GAP_MS = 100;
+
 async function doubleTapAt(driver: DriverInstance, x: number, y: number) {
   await adapterFor(driver).performActions([
     {
@@ -97,10 +102,10 @@ async function doubleTapAt(driver: DriverInstance, x: number, y: number) {
       id: 'finger1',
       parameters: {pointerType: 'touch'},
       actions: [
-        {type: 'pointerMove', duration: 10, x, y},
+        {type: 'pointerMove', duration: DOUBLE_TAP_MOVE_MS, x, y},
         {type: 'pointerDown', button: 0},
         {type: 'pointerUp', button: 0},
-        {type: 'pause', duration: 100},
+        {type: 'pause', duration: DOUBLE_TAP_GAP_MS},
         {type: 'pointerDown', button: 0},
         {type: 'pointerUp', button: 0},
       ],
@@ -123,16 +128,11 @@ export async function handleLongPress(driver: DriverInstance, args: GestureArgs)
 
     if (args.elementUUID) {
       if (isAiElementUUID(args.elementUUID)) {
-        if (!isAIEnabled()) {
-          return aiDisabledResult();
+        const center = aiTapCenter(args.elementUUID);
+        if ('content' in center) {
+          return center;
         }
-        const parsed = parseAiElement(args.elementUUID);
-        if ('error' in parsed) {
-          return errorResult(parsed.error);
-        }
-        // ai-element UUIDs are coordinates, not real element ids — skip the
-        // iOS `mobile: touchAndHold` fast-path and long-press at the parsed centre.
-        ({x, y} = parsed.center);
+        ({x, y} = center);
       } else {
         const platform = getPlatformName(driver);
         if (platform === PLATFORM.ios) {
@@ -145,8 +145,8 @@ export async function handleLongPress(driver: DriverInstance, args: GestureArgs)
               args.elementUUID,
               `Successfully long pressed element ${String(args.elementUUID)} for ${duration}ms.`,
             );
-          } catch {
-            // fall through to W3C Actions fallback
+          } catch (err) {
+            rethrowUnlessUnsupported(err);
           }
         }
         const coords = await resolveCoordsFromElement(driver, args.elementUUID);

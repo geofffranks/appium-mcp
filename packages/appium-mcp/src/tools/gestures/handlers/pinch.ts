@@ -1,3 +1,4 @@
+import type {Rect} from '@appium/types';
 import type {ContentResult} from 'fastmcp';
 
 import {adapterFor} from '../../../drivers/adapter.js';
@@ -7,42 +8,26 @@ import {isAIEnabled} from '../../ai/config.js';
 import {errorResult, textResult, toolErrorMessage} from '../../tool-response.js';
 import type {GestureArgs} from '../schema.js';
 import {aiDisabledResult, isAiElementUUID, resolveTargetRect} from './ai-element.js';
+import {visibleRect, clampPointToWindow} from './geometry.js';
 
 const DEFAULT_VELOCITY = 2.2;
 const DEFAULT_PINCH_SPREAD_RATIO = 0.3;
 const MIN_ELEMENT_PINCH_SPREAD_RATIO = 0.15;
 
-type RectLike = {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-};
-
 type PinchTarget = {
   cx: number;
   cy: number;
   spread: number;
+  spreadY?: number;
 };
 
-export function resolveElementPinchTarget(elementRect: RectLike, windowRect: RectLike): PinchTarget {
-  const windowLeft = windowRect.x ?? 0;
-  const windowTop = windowRect.y ?? 0;
-  const windowRight = windowLeft + windowRect.width;
-  const windowBottom = windowTop + windowRect.height;
-
-  const visibleLeft = Math.max(windowLeft, elementRect.x);
-  const visibleTop = Math.max(windowTop, elementRect.y);
-  const visibleRight = Math.min(windowRight, elementRect.x + elementRect.width);
-  const visibleBottom = Math.min(windowBottom, elementRect.y + elementRect.height);
-
-  const rawCx =
-    visibleRight > visibleLeft ? visibleLeft + (visibleRight - visibleLeft) / 2 : elementRect.x + elementRect.width / 2;
-  const rawCy =
-    visibleBottom > visibleTop ? visibleTop + (visibleBottom - visibleTop) / 2 : elementRect.y + elementRect.height / 2;
-
-  const cx = Math.floor(clamp(rawCx, windowLeft, windowRight - 1));
-  const cy = Math.floor(clamp(rawCy, windowTop, windowBottom - 1));
+export function resolveElementPinchTarget(elementRect: Rect, windowRect: Rect): PinchTarget {
+  const visible = visibleRect(elementRect, windowRect);
+  const {x: cx, y: cy} = clampPointToWindow(
+    visible.width > 0 ? visible.x + visible.width / 2 : elementRect.x + elementRect.width / 2,
+    visible.height > 0 ? visible.y + visible.height / 2 : elementRect.y + elementRect.height / 2,
+    windowRect,
+  );
   const windowBase = Math.min(windowRect.width, windowRect.height);
   const elementBase = Math.min(elementRect.width, elementRect.height);
   const desired = Math.max(
@@ -58,18 +43,30 @@ export function resolveElementPinchTarget(elementRect: RectLike, windowRect: Rec
   };
 }
 
-export function buildPinchActions({cx, cy, spread}: PinchTarget, scale: number, velocity = DEFAULT_VELOCITY) {
-  const start = scale < 1 ? spread : Math.max(1, Math.floor(spread / scale));
-  const end = scale < 1 ? Math.max(1, Math.floor(spread * scale)) : spread;
-  const duration = Math.floor((1 / Math.abs(velocity)) * 1000);
+export function pinchDurationMs(velocity = DEFAULT_VELOCITY) {
+  return Math.floor((1 / Math.abs(velocity)) * 1000);
+}
+
+export function buildPinchActions(
+  {cx, cy, spread, spreadY = 0}: PinchTarget,
+  scale: number,
+  velocity = DEFAULT_VELOCITY,
+) {
+  const radii = (radius: number) => {
+    const inner = radius === 0 ? 0 : Math.max(1, Math.floor(scale < 1 ? radius * scale : radius / scale));
+    return scale < 1 ? [radius, inner] : [inner, radius];
+  };
+  const [start, end] = radii(spread);
+  const [startY, endY] = radii(spreadY);
+  const duration = pinchDurationMs(velocity);
   return [-1, 1].map((side, index) => ({
     type: 'pointer',
     id: `finger${index + 1}`,
     parameters: {pointerType: 'touch'},
     actions: [
-      {type: 'pointerMove', duration: 0, x: cx + side * start, y: cy},
+      {type: 'pointerMove', duration: 0, x: cx + side * start, y: cy + side * startY},
       {type: 'pointerDown', button: 0},
-      {type: 'pointerMove', duration, x: cx + side * end, y: cy},
+      {type: 'pointerMove', duration, x: cx + side * end, y: cy + side * endY},
       {type: 'pointerUp', button: 0},
     ],
   }));
@@ -178,11 +175,7 @@ export async function handlePinchZoom(driver: DriverInstance, args: GestureArgs)
   }
 }
 
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, value));
-}
-
-function maxSpreadForCenter(cx: number, cy: number, windowRect: RectLike): number {
+function maxSpreadForCenter(cx: number, cy: number, windowRect: Rect): number {
   const left = windowRect.x ?? 0;
   const top = windowRect.y ?? 0;
   const right = left + windowRect.width - 1;
@@ -191,7 +184,7 @@ function maxSpreadForCenter(cx: number, cy: number, windowRect: RectLike): numbe
   return Math.max(1, Math.min(cx - left, right - cx, cy - top, bottom - cy));
 }
 
-function resolveWindowPinchTarget(windowRect: RectLike): PinchTarget {
+function resolveWindowPinchTarget(windowRect: Rect): PinchTarget {
   const cx = Math.floor((windowRect.x ?? 0) + windowRect.width / 2);
   const cy = Math.floor((windowRect.y ?? 0) + windowRect.height / 2);
 
@@ -202,7 +195,7 @@ function resolveWindowPinchTarget(windowRect: RectLike): PinchTarget {
   };
 }
 
-function resolveCoordinatePinchTarget(x: number, y: number, windowRect: RectLike): PinchTarget | string {
+function resolveCoordinatePinchTarget(x: number, y: number, windowRect: Rect): PinchTarget | string {
   const left = windowRect.x ?? 0;
   const top = windowRect.y ?? 0;
   const right = left + windowRect.width;

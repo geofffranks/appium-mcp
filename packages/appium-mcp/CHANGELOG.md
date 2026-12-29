@@ -3,6 +3,417 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [3.24.0](https://github.com/appium/appium-mcp/compare/appium-mcp%403.23.1...appium-mcp%403.24.0) (2026-12-29)
+
+### Features
+
+* **appium-mcp:** expose tvOS focus in agent snapshots and remote keys in Focused ([#788](https://github.com/appium/appium-mcp/issues/788)) ([b8c529e](https://github.com/appium/appium-mcp/commit/b8c529e188310909e41c03efc63a56864d71bd6d))
+
+
+## [3.23.1](https://github.com/appium/appium-mcp/compare/appium-mcp%403.23.0...appium-mcp%403.23.1) (2026-12-29)
+
+### Bug Fixes
+
+* **appium-mcp:** match passive Android status descriptions in untilLabel ([#787](https://github.com/appium/appium-mcp/issues/787)) ([061626d](https://github.com/appium/appium-mcp/commit/061626d01c40270f36b81cccc300e0e44bbaa842))
+
+
+## [3.23.0](https://github.com/appium/appium-mcp/compare/appium-mcp%403.22.13...appium-mcp%403.23.0) (2026-12-29)
+
+### Features
+
+* **ios:** delegate simulator WDA startup to XCUITest ([#785](https://github.com/appium/appium-mcp/issues/785)) ([a82d73c](https://github.com/appium/appium-mcp/commit/a82d73c575b3c85d028d4552fbcd078639700b2c))
+
+
+## [3.22.13](https://github.com/appium/appium-mcp/compare/appium-mcp%403.22.12...appium-mcp%403.22.13) (2026-12-28)
+
+### Performance Improvements
+
+* **appium-mcp:** skip duplicate web content for simple tag selectors ([#784](https://github.com/appium/appium-mcp/issues/784)) ([ad03fc2](https://github.com/appium/appium-mcp/commit/ad03fc257bdca77c47c2c99d5dc4a20a8bc77ea6))
+
+
+## [3.22.12](https://github.com/appium/appium-mcp/compare/appium-mcp%403.22.11...appium-mcp%403.22.12) (2026-12-28)
+
+### Bug Fixes
+
+* **appium-mcp:** filter web page source using the live DOM ([#783](https://github.com/appium/appium-mcp/issues/783)) ([502c599](https://github.com/appium/appium-mcp/commit/502c5990117ee56e63f7fcca574ba7fb992d2833))
+
+
+## [3.22.11](https://github.com/appium/appium-mcp/compare/appium-mcp%403.22.10...appium-mcp%403.22.11) (2026-12-28)
+
+### Bug Fixes
+
+* **appium-mcp:** generate web locators from the live element tree ([#779](https://github.com/appium/appium-mcp/issues/779)) ([eb94345](https://github.com/appium/appium-mcp/commit/eb94345b18560404cb117168de3cab645b7161cb))
+
+
+## [3.22.10](https://github.com/appium/appium-mcp/compare/appium-mcp%403.22.9...appium-mcp%403.22.10) (2026-12-28)
+
+**Note:** Version bump only for package appium-mcp
+
+
+
+
+
+## [3.22.9](https://github.com/appium/appium-mcp/compare/appium-mcp%403.22.8...appium-mcp%403.22.9) (2026-12-28)
+
+### Bug Fixes
+
+* **appium-mcp:** retry selected remote reads once after transient connection failures ([#777](https://github.com/appium/appium-mcp/issues/777)) ([104744e](https://github.com/appium/appium-mcp/commit/104744edba846a676191308be0035eb8b195d470))
+
+
+## [3.22.8](https://github.com/appium/appium-mcp/compare/appium-mcp%403.22.7...appium-mcp%403.22.8) (2026-12-28)
+
+### Bug Fixes
+
+* **appium-mcp:** prevent command replay after ambiguous driver failures ([#776](https://github.com/appium/appium-mcp/issues/776)) ([ee88a78](https://github.com/appium/appium-mcp/commit/ee88a784fc842f071027dbdadef3dad6a1cd71e2))
+
+
+## [3.22.7](https://github.com/appium/appium-mcp/compare/appium-mcp%403.22.6...appium-mcp%403.22.7) (2026-12-28)
+
+### Bug Fixes
+
+* **appium-mcp:** prevent stale session restores and order persistence during detach ([#775](https://github.com/appium/appium-mcp/issues/775)) ([3cfe5d8](https://github.com/appium/appium-mcp/commit/3cfe5d829d2a354d024f66fb0430d4f34adeb3e6))
+
+
+## [3.22.6](https://github.com/appium/appium-mcp/compare/appium-mcp%403.22.5...appium-mcp%403.22.6) (2026-12-28)
+
+### Bug Fixes
+
+* **appium-mcp:** preserve screenshots captured in the same millisecond ([#772](https://github.com/appium/appium-mcp/issues/772)) ([bf6096c](https://github.com/appium/appium-mcp/commit/bf6096cc4647859a8a5a2852a790eb0053049409))
+
+
+## [3.22.5](https://github.com/appium/appium-mcp/compare/appium-mcp%403.22.4...appium-mcp%403.22.5) (2026-12-28)
+
+**Note:** Version bump only for package appium-mcp
+
+
+
+
+
+## [3.22.4](https://github.com/appium/appium-mcp/compare/appium-mcp%403.22.3...appium-mcp%403.22.4) (2026-12-28)
+
+### Bug Fixes
+
+* **appium-mcp:** diagnose failed ref lookups and return fresh controls after partial batches ([#770](https://github.com/appium/appium-mcp/issues/770)) ([1005edf](https://github.com/appium/appium-mcp/commit/1005edf727b913e58cefe2ecd8bbedd59127e9f5))
+
+
+## [3.22.3](https://github.com/appium/appium-mcp/compare/appium-mcp%403.22.2...appium-mcp%403.22.3) (2026-12-27)
+
+### Bug Fixes
+
+* **appium-mcp:** invalidate agent refs and history on permission changes ([#768](https://github.com/appium/appium-mcp/issues/768)) ([c2a6d04](https://github.com/appium/appium-mcp/commit/c2a6d04bdeb96a49d97b56db2c8568a3049d2bce))
+* **appium-mcp:** invalidate agent snapshots on hierarchy settings updates ([#769](https://github.com/appium/appium-mcp/issues/769)) ([b6a2860](https://github.com/appium/appium-mcp/commit/b6a286078169e19be03bd2c44ad45eda6d3f407d))
+* **appium-mcp:** preserve filtered label states across agent observations ([#767](https://github.com/appium/appium-mcp/issues/767)) ([2ef71e1](https://github.com/appium/appium-mcp/commit/2ef71e11916d5f8ea85407b6f80b1425ab8d283d))
+
+
+## [3.22.2](https://github.com/appium/appium-mcp/compare/appium-mcp%403.22.1...appium-mcp%403.22.2) (2026-12-27)
+
+**Note:** Version bump only for package appium-mcp
+
+
+
+
+
+## [3.22.1](https://github.com/appium/appium-mcp/compare/appium-mcp%403.22.0...appium-mcp%403.22.1) (2026-12-27)
+
+**Note:** Version bump only for package appium-mcp
+
+
+
+
+
+## [3.22.0](https://github.com/appium/appium-mcp/compare/appium-mcp%403.21.0...appium-mcp%403.22.0) (2026-12-27)
+
+### Features
+
+* **appium-mcp:** observe a compact label across state changes ([#764](https://github.com/appium/appium-mcp/issues/764)) ([b8899f8](https://github.com/appium/appium-mcp/commit/b8899f8efe16f9752cc39ea837106f90a5e133bb))
+
+
+## [3.21.0](https://github.com/appium/appium-mcp/compare/appium-mcp%403.20.1...appium-mcp%403.21.0) (2026-12-27)
+
+### Features
+
+* **appium-mcp:** recheck an optional label in agent snapshots ([#763](https://github.com/appium/appium-mcp/issues/763)) ([9dad141](https://github.com/appium/appium-mcp/commit/9dad141936e063339d3b9e457902176958fa069b))
+
+
+## [3.20.1](https://github.com/appium/appium-mcp/compare/appium-mcp%403.20.0...appium-mcp%403.20.1) (2026-12-27)
+
+**Note:** Version bump only for package appium-mcp
+
+
+
+
+
+## [3.20.0](https://github.com/appium/appium-mcp/compare/appium-mcp%403.19.1...appium-mcp%403.20.0) (2026-12-27)
+
+### Features
+
+* **appium-mcp:** wait for an optional label after agent actions ([#760](https://github.com/appium/appium-mcp/issues/760)) ([97d81fc](https://github.com/appium/appium-mcp/commit/97d81fc1b6120c6bb65c0c64135419cd637b4f9b))
+
+
+## [3.19.1](https://github.com/appium/appium-mcp/compare/appium-mcp%403.19.0...appium-mcp%403.19.1) (2026-12-27)
+
+### Bug Fixes
+
+* **appium-mcp:** use the visible diagonal for UiAutomator2 ref pinches ([#759](https://github.com/appium/appium-mcp/issues/759)) ([3defa9f](https://github.com/appium/appium-mcp/commit/3defa9f0034a0d27e104fb2e830db8f5598b167e))
+
+
+## [3.19.0](https://github.com/appium/appium-mcp/compare/appium-mcp%403.18.0...appium-mcp%403.19.0) (2026-12-27)
+
+### Features
+
+* **appium-mcp:** describe ref gestures for test generation on request ([#758](https://github.com/appium/appium-mcp/issues/758)) ([0411f92](https://github.com/appium/appium-mcp/commit/0411f92fbdff193129d3ae6cf412de0a86a864bd))
+
+
+## [3.18.0](https://github.com/appium/appium-mcp/compare/appium-mcp%403.17.0...appium-mcp%403.18.0) (2026-12-27)
+
+### Features
+
+* **appium-mcp:** describe anchored W3C swipes on request ([#757](https://github.com/appium/appium-mcp/issues/757)) ([273ec40](https://github.com/appium/appium-mcp/commit/273ec40dd42312ed986e90c34883cfbecd7e4b8f))
+
+### Bug Fixes
+
+* **appium-mcp:** count the final drag on clipped nested swipe anchors ([#756](https://github.com/appium/appium-mcp/issues/756)) ([34d2ced](https://github.com/appium/appium-mcp/commit/34d2ced30ddb516a882729f64f9158667e8b97c5))
+
+
+## [3.17.0](https://github.com/appium/appium-mcp/compare/appium-mcp%403.16.2...appium-mcp%403.17.0) (2026-12-27)
+
+### Features
+
+* **appium-mcp:** offer an opt-in swipe for nested Android lists ([#755](https://github.com/appium/appium-mcp/issues/755)) ([f8d1dce](https://github.com/appium/appium-mcp/commit/f8d1dcef0bd4bba316cf2960a999fef296b1072f))
+
+
+## [3.16.2](https://github.com/appium/appium-mcp/compare/appium-mcp%403.16.1...appium-mcp%403.16.2) (2026-12-26)
+
+### Bug Fixes
+
+* **appium-mcp:** reduce Android back gestures during anchored horizontal swipes ([#754](https://github.com/appium/appium-mcp/issues/754)) ([ab394ad](https://github.com/appium/appium-mcp/commit/ab394adca05d2a43aa58ebb3aef841ffea737b6b))
+
+
+## [3.16.1](https://github.com/appium/appium-mcp/compare/appium-mcp%403.16.0...appium-mcp%403.16.1) (2026-12-26)
+
+### Bug Fixes
+
+* **appium-mcp:** ignore thin WebView edge strips for horizontal untilLabel ([#753](https://github.com/appium/appium-mcp/issues/753)) ([5cd93b2](https://github.com/appium/appium-mcp/commit/5cd93b25b9a53a4ec7b0ab00636b9d7bb2a2e540))
+
+
+## [3.16.0](https://github.com/appium/appium-mcp/compare/appium-mcp%403.15.0...appium-mcp%403.16.0) (2026-12-26)
+
+### Features
+
+* **appium-mcp:** support Auto fallback from the CLI ([#752](https://github.com/appium/appium-mcp/issues/752)) ([bb5df45](https://github.com/appium/appium-mcp/commit/bb5df4588dd9992752eacdb30fa13c417db0912e))
+
+
+## [3.15.0](https://github.com/appium/appium-mcp/compare/appium-mcp%403.14.3...appium-mcp%403.15.0) (2026-12-26)
+
+### Features
+
+* **appium-mcp:** start Refs and Auto with the same four tools ([#751](https://github.com/appium/appium-mcp/issues/751)) ([af5de58](https://github.com/appium/appium-mcp/commit/af5de586facae34c3d4feb0c82b67de78c083a15))
+
+
+## [3.14.3](https://github.com/appium/appium-mcp/compare/appium-mcp%403.14.2...appium-mcp%403.14.3) (2026-12-26)
+
+### Bug Fixes
+
+* **appium-mcp:** extend anchored swipes in Android HorizontalScrollView ([#750](https://github.com/appium/appium-mcp/issues/750)) ([f22a5a9](https://github.com/appium/appium-mcp/commit/f22a5a9f992404f6ba23d0a1008b6c30dd7a493c))
+
+
+## [3.14.2](https://github.com/appium/appium-mcp/compare/appium-mcp%403.14.1...appium-mcp%403.14.2) (2026-12-26)
+
+### Bug Fixes
+
+* **appium-mcp:** ignore WebView labels outside scrollable bounds ([#749](https://github.com/appium/appium-mcp/issues/749)) ([85d7eaf](https://github.com/appium/appium-mcp/commit/85d7eaf09c85476620ad70c6d9048fd72c10daa8))
+
+
+## [3.14.1](https://github.com/appium/appium-mcp/compare/appium-mcp%403.14.0...appium-mcp%403.14.1) (2026-12-26)
+
+**Note:** Version bump only for package appium-mcp
+
+
+
+
+
+## [3.14.0](https://github.com/appium/appium-mcp/compare/appium-mcp%403.13.0...appium-mcp%403.14.0) (2026-12-26)
+
+### Features
+
+* support horizontal scrolling and drag between agent refs ([#746](https://github.com/appium/appium-mcp/issues/746)) ([eaec2e1](https://github.com/appium/appium-mcp/commit/eaec2e1e00787acb29b25fa34e469dc75846197c))
+
+
+## [3.13.0](https://github.com/appium/appium-mcp/compare/appium-mcp%403.12.0...appium-mcp%403.13.0) (2026-12-26)
+
+### Features
+
+* **appium-mcp:** look up locators on live and saved failure snapshots ([#747](https://github.com/appium/appium-mcp/issues/747)) ([dbab48e](https://github.com/appium/appium-mcp/commit/dbab48e8882699cd8520c2940da03953c66e208a))
+
+
+## [3.12.0](https://github.com/appium/appium-mcp/compare/appium-mcp%403.11.1...appium-mcp%403.12.0) (2026-12-26)
+
+### Features
+
+* **appium-mcp:** expose standalone Refs with session management and three UI tools ([#745](https://github.com/appium/appium-mcp/issues/745)) ([0a29ddc](https://github.com/appium/appium-mcp/commit/0a29ddcd2f1fcd94d57d1350753c1f5e6e85a230))
+
+
+## [3.11.1](https://github.com/appium/appium-mcp/compare/appium-mcp%403.11.0...appium-mcp%403.11.1) (2026-12-26)
+
+**Note:** Version bump only for package appium-mcp
+
+
+
+
+
+## [3.11.0](https://github.com/appium/appium-mcp/compare/appium-mcp%403.10.0...appium-mcp%403.11.0) (2026-12-26)
+
+### Features
+
+* request the label source and a candidate locator for one compact row ([#741](https://github.com/appium/appium-mcp/issues/741)) ([3b35b2e](https://github.com/appium/appium-mcp/commit/3b35b2e091080365f7d34e75df7da833aecbeb8e))
+
+
+## [3.10.0](https://github.com/appium/appium-mcp/compare/appium-mcp%403.9.0...appium-mcp%403.10.0) (2026-12-26)
+
+### Features
+
+* record runner actions and native UI samples for on-demand order checks ([#742](https://github.com/appium/appium-mcp/issues/742)) ([cc95907](https://github.com/appium/appium-mcp/commit/cc95907aee1bf9451043b24d88badad80314afe8))
+
+
+## [3.9.0](https://github.com/appium/appium-mcp/compare/appium-mcp%403.8.0...appium-mcp%403.9.0) (2026-12-26)
+
+### Features
+
+* select compact desktop observations by session capabilities and source ([#740](https://github.com/appium/appium-mcp/issues/740)) ([2f7ebd7](https://github.com/appium/appium-mcp/commit/2f7ebd7ec1b30d98dba09bd2544ce0d29bbf2aaf))
+
+
+## [3.8.0](https://github.com/appium/appium-mcp/compare/appium-mcp%403.7.0...appium-mcp%403.8.0) (2026-12-25)
+
+### Features
+
+* compare compact WebView snapshots across test actions and failures ([#736](https://github.com/appium/appium-mcp/issues/736)) ([152117c](https://github.com/appium/appium-mcp/commit/152117c06704ffdaddf7f2c125b09e9c3c7862da))
+
+
+## [3.7.0](https://github.com/appium/appium-mcp/compare/appium-mcp%403.6.0...appium-mcp%403.7.0) (2026-12-25)
+
+### Features
+
+* correlate native snapshots with a bounded runner command trace ([#738](https://github.com/appium/appium-mcp/issues/738)) ([7336772](https://github.com/appium/appium-mcp/commit/7336772570ece42a734dc1ebdfed268da39b89bc))
+
+### Bug Fixes
+
+* read compact Android status labels from native XML across drivers ([#739](https://github.com/appium/appium-mcp/issues/739)) ([eb0ff06](https://github.com/appium/appium-mcp/commit/eb0ff06a2626e8e6129cedad3c14a1888bb61e7a))
+
+
+## [3.6.0](https://github.com/appium/appium-mcp/compare/appium-mcp%403.5.8...appium-mcp%403.6.0) (2026-12-25)
+
+### Features
+
+* select Android attributes in compact snapshots ([#737](https://github.com/appium/appium-mcp/issues/737)) ([88e897c](https://github.com/appium/appium-mcp/commit/88e897cef79ed7bccf80eb2ad0f1d9e9971c1937))
+
+
+## [3.5.8](https://github.com/appium/appium-mcp/compare/appium-mcp%403.5.7...appium-mcp%403.5.8) (2026-12-25)
+
+**Note:** Version bump only for package appium-mcp
+
+
+
+
+
+## [3.5.7](https://github.com/appium/appium-mcp/compare/appium-mcp%403.5.6...appium-mcp%403.5.7) (2026-12-25)
+
+**Note:** Version bump only for package appium-mcp
+
+
+
+
+
+## [3.5.6](https://github.com/appium/appium-mcp/compare/appium-mcp%403.5.5...appium-mcp%403.5.6) (2026-12-25)
+
+**Note:** Version bump only for package appium-mcp
+
+
+
+
+
+## [3.5.5](https://github.com/appium/appium-mcp/compare/appium-mcp%403.5.4...appium-mcp%403.5.5) (2026-12-25)
+
+**Note:** Version bump only for package appium-mcp
+
+
+
+
+
+## [3.5.4](https://github.com/appium/appium-mcp/compare/appium-mcp%403.5.3...appium-mcp%403.5.4) (2026-12-25)
+
+**Note:** Version bump only for package appium-mcp
+
+
+
+
+
+## [3.5.3](https://github.com/appium/appium-mcp/compare/appium-mcp%403.5.2...appium-mcp%403.5.3) (2026-12-25)
+
+**Note:** Version bump only for package appium-mcp
+
+
+
+
+
+## [3.5.2](https://github.com/appium/appium-mcp/compare/appium-mcp%403.5.1...appium-mcp%403.5.2) (2026-12-25)
+
+### Bug Fixes
+
+* include Android WebView input hints and status text in agent snapshots ([#729](https://github.com/appium/appium-mcp/issues/729)) ([7134562](https://github.com/appium/appium-mcp/commit/71345628d597e99b387d5ff722ebb5595e9435cc))
+
+
+## [3.5.1](https://github.com/appium/appium-mcp/compare/appium-mcp%403.5.0...appium-mcp%403.5.1) (2026-12-25)
+
+### Bug Fixes
+
+* preserve visible iOS search and form feedback in agent snapshots ([#728](https://github.com/appium/appium-mcp/issues/728)) ([3dd6cd1](https://github.com/appium/appium-mcp/commit/3dd6cd1de7fee340f3afb4281ce40f7258c7e3dc))
+
+
+## [3.5.0](https://github.com/appium/appium-mcp/compare/appium-mcp%403.4.9...appium-mcp%403.5.0) (2026-12-25)
+
+### Features
+
+* **app-management:** list apps on remote iOS simulators ([#727](https://github.com/appium/appium-mcp/issues/727)) ([37ecd6a](https://github.com/appium/appium-mcp/commit/37ecd6a6d99c3f3bbb6f7a8fa19b86f295c10429))
+
+
+## [3.4.9](https://github.com/appium/appium-mcp/compare/appium-mcp%403.4.8...appium-mcp%403.4.9) (2026-12-25)
+
+**Note:** Version bump only for package appium-mcp
+
+
+
+
+
+## [3.4.8](https://github.com/appium/appium-mcp/compare/appium-mcp%403.4.7...appium-mcp%403.4.8) (2026-12-25)
+
+### Bug Fixes
+
+* preserve visible WKWebView headings under hidden iOS layout hosts ([#726](https://github.com/appium/appium-mcp/issues/726)) ([117c9fe](https://github.com/appium/appium-mcp/commit/117c9fe95d61e57d74e7d56d1852200be66030b1))
+
+
+## [3.4.7](https://github.com/appium/appium-mcp/compare/appium-mcp%403.4.6...appium-mcp%403.4.7) (2026-12-24)
+
+### Bug Fixes
+
+* **app-management:** filter simulator app list by ApplicationType ([#638](https://github.com/appium/appium-mcp/issues/638)) ([cc72a23](https://github.com/appium/appium-mcp/commit/cc72a23f277700094c679ed8d2c97ebee8d0b494))
+
+
+## [3.4.6](https://github.com/appium/appium-mcp/compare/appium-mcp%403.4.5...appium-mcp%403.4.6) (2026-12-24)
+
+### Bug Fixes
+
+* **locators:** parse WebView HTML and resolve XHTML element names ([#722](https://github.com/appium/appium-mcp/issues/722)) ([6daf13b](https://github.com/appium/appium-mcp/commit/6daf13b3f0769f99f46cbb89eb0e4738ae93adaf))
+* **session:** clean up expired remote sessions on delete ([#721](https://github.com/appium/appium-mcp/issues/721)) ([de07b5f](https://github.com/appium/appium-mcp/commit/de07b5f303979165f13927178af63e3523d68138))
+
+
+## [3.4.5](https://github.com/appium/appium-mcp/compare/appium-mcp%403.4.4...appium-mcp%403.4.5) (2026-12-24)
+
+### Bug Fixes
+
+* **app-management:** require exact names for clear and uninstall ([#719](https://github.com/appium/appium-mcp/issues/719)) ([14b68e3](https://github.com/appium/appium-mcp/commit/14b68e3d24638ed1b01230813d3aea482b163397))
+* **session:** retain persisted sessions on inconclusive probes ([#720](https://github.com/appium/appium-mcp/issues/720)) ([d62d540](https://github.com/appium/appium-mcp/commit/d62d540ec2ba61afd6df2c681c7fe43922464fe9))
+
+
 ## [3.4.4](https://github.com/appium/appium-mcp/compare/appium-mcp%403.4.3...appium-mcp%403.4.4) (2026-12-24)
 
 **Note:** Version bump only for package appium-mcp

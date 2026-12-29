@@ -157,7 +157,7 @@ afterEach(async () => {
   await safeDeleteAllSessions();
   for (const session of listSessions()) {
     if (session.ownership === 'attached') {
-      detachSession(session.sessionId);
+      await detachSession(session.sessionId);
     }
   }
 });
@@ -630,7 +630,7 @@ describe('detachSession / getSessionOwnership', () => {
 
     await setSession(driver, 'attached-session', {}, 'attached');
 
-    expect(() => detachSession('attached-session')).not.toThrow();
+    await expect(detachSession('attached-session')).resolves.toBeUndefined();
     expect(getDriver('attached-session')).toBeNull();
     expect(deleted).toBe(false);
   });

@@ -1,11 +1,12 @@
 import {type AttachRequest, connectToSession} from '../drivers/remote/attach-session.js';
-import {readAllPersistedSessions} from '../persistence.js';
-import {getSessionOwnership, setSession, type SessionOwnership} from '../session-store.js';
+import {readPersistedSession} from '../persistence.js';
+import {getSessionInfo, setSession, type SessionOwnership} from '../session-store.js';
 
 export type {AttachRequest};
 
 export async function attachSession(args: AttachRequest) {
-  if (getSessionOwnership(args.sessionId) === 'owned') {
+  const original = getSessionInfo(args.sessionId);
+  if (original?.ownership === 'owned') {
     return 'owned';
   }
   const connected = await connectToSession(args);
@@ -17,8 +18,7 @@ export async function attachSession(args: AttachRequest) {
   // disconnect cleanup ownership when the server and base path also match.
   let desiredOwnership: SessionOwnership = 'attached';
   try {
-    const persisted = await readAllPersistedSessions();
-    const prior = persisted.find((p) => p.sessionId === args.sessionId);
+    const prior = await readPersistedSession(args.sessionId);
     if (
       prior?.ownership === 'owned' &&
       new URL(prior.remoteServerUrl).href.replace(/\/$/, '') === new URL(args.remoteServerUrl).href.replace(/\/$/, '')
@@ -30,8 +30,12 @@ export async function attachSession(args: AttachRequest) {
   }
   // Replace an existing attachment only after the new client is ready. Detaching
   // first would lose a working session on failure and race the persisted write.
-  if (getSessionOwnership(args.sessionId) === 'owned') {
+  const current = getSessionInfo(args.sessionId);
+  if (current?.ownership === 'owned') {
     return 'owned';
+  }
+  if (current !== original) {
+    throw new Error('Session changed during attachment. Check the current session before retrying.');
   }
   await setSession(client, args.sessionId, capabilities, desiredOwnership, args.remoteServerUrl);
 

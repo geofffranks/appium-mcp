@@ -58,9 +58,10 @@ export interface InstalledApp {
 
 export interface DeviceCommands {
   getCapabilities(): {automationName?: string; 'appium:automationName'?: string; browserName?: string};
-  isSimulator(): boolean;
+  isSimulator(): boolean | Promise<boolean>;
   isAppInstalled(id: string): Promise<boolean>;
-  listApps(type: 'User' | 'System'): Promise<InstalledApp[]>;
+  /** A simulator lists all its apps if `type` is omitted. Android ignores it. */
+  listApps(type?: 'User' | 'System'): Promise<InstalledApp[]>;
   deepLink(url: string, appId?: string, waitForLaunch?: boolean): Promise<void>;
   pressKey?(keycode: number, longPress: boolean): Promise<void>;
   pressButton?(name: string): Promise<void>;
@@ -94,6 +95,9 @@ export interface CommonCommands {
 
 export interface DriverAdapter extends CommonCommands, DeviceCommands {
   readonly kind: DriverKind;
+  executeWebScript?(script: string): Promise<unknown>;
+  getWindowHandle?(): Promise<string>;
+  getAppiumExtensions?(): Promise<unknown>;
   updateSessionDriverSettings(settings: StringRecord<unknown>): Promise<void>;
   setContext(name?: string): Promise<void>;
   getOrientation(): Promise<'LANDSCAPE' | 'PORTRAIT'>;
