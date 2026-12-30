@@ -3,6 +3,35 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [3.27.0](https://github.com/appium/appium-mcp/compare/appium-mcp%403.26.1...appium-mcp%403.27.0) (2026-12-30)
+
+### Features
+
+* **appium-mcp:** add per-server tool text masking and summarize Buffers in logs ([#793](https://github.com/appium/appium-mcp/issues/793)) ([20aa796](https://github.com/appium/appium-mcp/commit/20aa796d1e4dddaf176ba1980a598d76ecb33e43))
+
+
+## [3.26.1](https://github.com/appium/appium-mcp/compare/appium-mcp%403.26.0...appium-mcp%403.26.1) (2026-12-30)
+
+**Note:** Version bump only for package appium-mcp
+
+
+
+
+
+## [3.26.0](https://github.com/appium/appium-mcp/compare/appium-mcp%403.25.0...appium-mcp%403.26.0) (2026-12-29)
+
+### Features
+
+* **appium-mcp:** follow known Android tap paths across screens ([#790](https://github.com/appium/appium-mcp/issues/790)) ([4194d24](https://github.com/appium/appium-mcp/commit/4194d248294117b41cbb41f1e6082a039c7da961))
+
+
+## [3.25.0](https://github.com/appium/appium-mcp/compare/appium-mcp%403.24.0...appium-mcp%403.25.0) (2026-12-29)
+
+### Features
+
+* **appium-mcp:** opt in to explicit Android session reuse over stdio ([#789](https://github.com/appium/appium-mcp/issues/789)) ([fc30ae2](https://github.com/appium/appium-mcp/commit/fc30ae2d210986190214f073348a3aaeae3bdf66))
+
+
 ## [3.24.0](https://github.com/appium/appium-mcp/compare/appium-mcp%403.23.1...appium-mcp%403.24.0) (2026-12-29)
 
 ### Features
