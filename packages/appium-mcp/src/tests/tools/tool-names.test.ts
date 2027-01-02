@@ -18,7 +18,10 @@ jest.unstable_mockModule('appium-uiautomator2-driver', () => ({AndroidUiautomato
 jest.unstable_mockModule('appium-xcuitest-driver', () => ({
   XCUITestDriver: class XCUITestDriver extends MockDriver {},
 }));
-jest.unstable_mockModule('webdriver', () => ({default: {newSession: jest.fn(), attachToSession: jest.fn()}}));
+jest.unstable_mockModule('webdriver', () => ({
+  CommandRuntimeOptions: class {},
+  default: {newSession: jest.fn(), attachToSession: jest.fn()},
+}));
 jest.unstable_mockModule('@appium/coresim', () => ({
   NativeSimctl: class {
     async bootDevice() {}
@@ -165,6 +168,22 @@ test('masks invocation logs before the original tool error is rethrown', async (
     info.mockRestore();
     error.mockRestore();
   }
+});
+
+test('protects caught driver errors before a handler returns them as text', async () => {
+  const {toolErrorMessage} = await import('../../utils/sensitive.js');
+  type Probe = {name: string; execute: () => Promise<string>};
+  const tools = new Map<string, Probe>();
+  const server = {addTool: (tool: Probe) => tools.set(tool.name, tool)};
+  registerTools(server as any, false, (text) => text.replaceAll('p@ss word123', '[secret:QA_PASSWORD]'));
+  server.addTool({
+    name: 'probe',
+    async execute() {
+      await Promise.resolve();
+      return toolErrorMessage(new Error('request https://alice:p@ss word123@hub.test failed'));
+    },
+  });
+  await expect(tools.get('probe')?.execute()).resolves.toBe('[REDACTED]');
 });
 
 test('filters internal logger arguments for each concurrent tool call', async () => {

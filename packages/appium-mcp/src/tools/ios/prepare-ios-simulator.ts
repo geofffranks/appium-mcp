@@ -14,6 +14,7 @@ import {IOSManager} from '../../devicemanager/ios-manager.js';
 import {log} from '../../logger.js';
 import {resolveAppiumMcpCachePath} from '../../utils/paths.js';
 import {findFreePort, releaseReservedPort} from '../../utils/ports.js';
+import {stringifyToolJson} from '../../utils/secret-masking.js';
 import {simulatorIsHeadless} from '../../utils/simulator-session-mode.js';
 import {sanitizeDiagnostic} from '../../utils/wda-readiness.js';
 import {textResult} from '../tool-response.js';
@@ -368,7 +369,7 @@ export default function prepareIosSimulator(server: FastMCP): void {
 
       const result = await prepareSimulator(udid, skipWda, forceRefreshWda, platform);
 
-      return textResult(JSON.stringify(result));
+      return textResult(stringifyToolJson(result));
     },
   });
 }
